@@ -1,11 +1,24 @@
 import { GameState, getRandomOtherPlayer } from '../main.js';
 import { pickChallenge, CATEGORY_COLORS, iconColorFor } from '../data/mezcla.js';
+import { noteChallengeShown } from '../data/historial.js';
 import { celebrateGoldenCard, clearLayer } from '../utils/effects.js';
 import { renderIndexRows } from '../utils/playerIndex.js';
+import { activeEffects, applyChallengeEffects, flashPendingEffects, subscribeEffects } from '../utils/efectos.js';
 
 const SEG_COUNT = 40;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const DRINKS_PER_EXTRA_SPIN = 5;
+
+// --- LANZAMIENTO DE LA RULETA ---
+// Velocidad mínima para que el giro cuente, en grados por segundo. Un toque sin
+// arrastrar da 0, y un arrastre lento unos 100; un lanzamiento de verdad pasa
+// de 300. Si se queda corto sale el aviso de MÁS FUERTE y no se gasta el turno.
+const MIN_FLICK = 160;
+const SAMPLE_MS = 160;        // tramo final del arrastre que se mide
+const SAMPLE_MAX = 20;        // muestras guardadas (a 120 Hz caben 160 ms)
+const DEG_PER_TURN = 400;     // grados/s que equivalen a una vuelta completa
+const MIN_TURNS = 1.5;
+const MAX_TURNS = 8;
 
 let wheelItems = [];
 let currentRotation = 0;
@@ -15,6 +28,7 @@ let lastMouseAngles = [];
 
 let drinkCounts = {};
 let extraSpinPending = false;
+let weakTimer = null;
 
 // --- INICIO CONFIGURACIÓN DE AUDIO ---
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -132,6 +146,8 @@ export function startRuleta() {
     updateTurnUIRuleta();
     renderRuletaIndex();
     bindWheelEvents();
+    // Las cuentas atrás de los retos activos repintan el marcador cada segundo
+    subscribeEffects(renderRuletaIndex);
 }
 
 function updateTurnUIRuleta() {
@@ -158,7 +174,8 @@ function renderRuletaIndex() {
             color: p.color,
             badge: count,
             active: cp && p.name === cp.name,
-            highlight: nextIsPrize
+            highlight: nextIsPrize,
+            effects: activeEffects(p.name)
         };
     }));
 }
@@ -195,15 +212,19 @@ function generateWheel() {
         });
     }
 
-    // Los 35 segmentos restantes (beber y retos) respetan la mezcla de porcentajes
+    // Los 35 segmentos restantes (beber y retos) respetan la mezcla de porcentajes.
+    // `usedIds` evita ver el mismo reto dos veces en la misma ruleta.
+    const usedIds = new Set();
     for (let i = 0; i < SEG_COUNT - 5; i++) {
-        const pick = pickChallenge();
+        const pick = pickChallenge(null, usedIds) || pickChallenge();
+        if (!pick) break;                    // solo si la lista de retos quedara vacía
         const rc = pick.challenge;
         const cat = pick.category;
 
+        // El reto del color prohibido trae su propio color de icono
         segments.push({
-            text: rc.text, icon: rc.icon, desc: rc.description, cat: cat,
-            bgColor: CATEGORY_COLORS[cat], iconColor: iconColorFor(cat)
+            text: rc.text, icon: rc.icon, desc: rc.description, cat: cat, challenge: rc,
+            bgColor: CATEGORY_COLORS[cat], iconColor: rc.iconColor || iconColorFor(cat)
         });
     }
 
@@ -350,55 +371,76 @@ function startDrag(e) {
 
 function drag(e) {
     if (!isDragging) return;
-    e.preventDefault(); 
-    
+    e.preventDefault();
+
     let angle = getAngle(e);
     let delta = angle - startAngle;
-    
+
     if (delta > 180) delta -= 360;
     if (delta < -180) delta += 360;
-    
+
     currentRotation += delta;
     startAngle = angle;
-    
+
     const wheel = document.getElementById('ruleta-wheel');
     wheel.style.transform = `rotate(${currentRotation}deg)`;
-    
+
     lastMouseAngles.push({ delta: delta, time: Date.now() });
-    if (lastMouseAngles.length > 5) lastMouseAngles.shift();
+    if (lastMouseAngles.length > SAMPLE_MAX) lastMouseAngles.shift();
 }
 
-function endDrag(e) {
+/**
+ * Velocidad del final del arrastre, en GRADOS POR SEGUNDO.
+ *
+ * Se mide sobre tiempo real, no por evento: antes se hacía la media de los
+ * últimos deltas, así que el resultado dependía de cuántos eventos de puntero
+ * mandara el dispositivo (a 120 Hz muchos deltas pequeños = "flojo"; a 60 Hz
+ * pocos y grandes = "fuerte") en vez de lo rápido que hubieras movido el dedo.
+ *
+ * El tramo se mide hasta el momento de soltar, así que si arrastras y te paras
+ * antes de levantar el dedo la velocidad sale baja, que es lo correcto.
+ */
+function flickVelocity() {
+    const now = Date.now();
+    const recent = lastMouseAngles.filter(s => now - s.time <= SAMPLE_MS);
+    if (recent.length < 2) return 0;
+
+    const swept = recent.reduce((sum, s) => sum + s.delta, 0);
+    // Suelo en el divisor: si no, un último movimiento de 10 ms daría una
+    // velocidad disparatada
+    const span = Math.max(0.04, (now - recent[0].time) / 1000);
+    return swept / span;
+}
+
+function endDrag() {
     if (!isDragging) return;
     isDragging = false;
+
+    const velocity = flickVelocity();
+
+    // Demasiado flojo (o un simple toque sin arrastrar): la tirada no cuenta.
+    // Antes esto se convertía en un giro fuerte y de dirección AL AZAR, que es
+    // lo que hacía que a veces girara sola para el otro lado.
+    if (Math.abs(velocity) < MIN_FLICK) {
+        showWeakFlick();
+        return;
+    }
+
     isSpinning = true;
-    
-    let now = Date.now();
-    let validAngles = lastMouseAngles.filter(a => now - a.time < 100);
-    
-    let speed = 0;
-    if (validAngles.length > 0) {
-        speed = (validAngles.reduce((sum, a) => sum + a.delta, 0) / validAngles.length) * 3;
-    }
-    
-    if (Math.abs(speed) < 5) {
-        speed = (Math.random() > 0.5 ? 1 : -1) * (15 + Math.random() * 15);
-    }
-    
-    let extraSpins = speed * 40; 
-    let targetRotation = currentRotation + extraSpins;
-    
-    let duration = Math.min(Math.max(Math.abs(speed) / 2, 2), 6);
-    
+
+    // Cuanto más fuerte, más vueltas y más rato girando
+    const dir = Math.sign(velocity);
+    const turns = Math.min(MAX_TURNS, Math.max(MIN_TURNS, Math.abs(velocity) / DEG_PER_TURN));
+    const targetRotation = currentRotation + dir * (turns * 360 + Math.random() * 50 - 25);
+    const duration = Math.min(6.5, Math.max(2, 1.6 + turns * 0.55));
+
     const wheel = document.getElementById('ruleta-wheel');
     wheel.style.transition = `transform ${duration}s cubic-bezier(0.1, 0.9, 0.2, 1)`;
     wheel.style.transform = `rotate(${targetRotation}deg)`;
-    
-    // --- NUEVO: Iniciar el rastreador de audio al soltar ---
+
     if (audioCtx.state === 'suspended') audioCtx.resume();
     trackWheelTicks();
-    // ---------------------------------------------------------
-    
+
     setTimeout(() => {
         currentRotation = targetRotation;
         isSpinning = false;
@@ -406,14 +448,27 @@ function endDrag(e) {
     }, duration * 1000 + 100);
 }
 
+/** Aviso de "más fuerte" cuando el lanzamiento no llega al mínimo. */
+function showWeakFlick() {
+    const el = document.getElementById('ruleta-weak');
+    if (!el) return;
+
+    el.classList.remove('show');
+    void el.offsetWidth;                  // reinicia la animación si se repite
+    el.classList.add('show');
+
+    clearTimeout(weakTimer);
+    weakTimer = setTimeout(() => el.classList.remove('show'), 1000);
+}
+
 function resolveWheel() {
     let normalizedRot = currentRotation % 360;
     if (normalizedRot < 0) normalizedRot += 360;
     
     let pointerAngle = (360 - normalizedRot) % 360;
-    let index = Math.floor(pointerAngle / (360 / SEG_COUNT));
+    let index = Math.min(wheelItems.length - 1, Math.floor(pointerAngle / (360 / SEG_COUNT)));
     let item = wheelItems[index];
-    
+
     const cp = GameState.players[GameState.currentPlayerIndex];
     let finalDesc = item.desc.replace('{playerName}', getRandomOtherPlayer(cp.name));
 
@@ -426,11 +481,21 @@ function resolveWheel() {
     if (item.cat === 'beber') {
         drinkCounts[cp.name] = (drinkCounts[cp.name] || 0) + 1;
         earnedExtraSpin = drinkCounts[cp.name] % DRINKS_PER_EXTRA_SPIN === 0;
-        renderRuletaIndex();
     }
 
+    // Esta es la carta que ve el jugador: cuenta como aparición en el historial
+    noteChallengeShown(item.challenge);
+
+    // Retos con cuenta atrás y carta EXTRA TIME: se le anota al jugador de turno.
+    // Se pasa finalDesc para que el marcador guarde el reto con el nombre puesto.
+    finalDesc += applyChallengeEffects(item.challenge, cp.name, finalDesc);
+    renderRuletaIndex();
+
     showCard(
-        { text: item.text, icon: item.icon, desc: finalDesc, cat: item.cat },
+        {
+            text: item.text, icon: item.icon, desc: finalDesc, cat: item.cat,
+            iconColor: item.challenge && item.challenge.iconColor
+        },
         () => {
             if (earnedExtraSpin) showExtraSpinCard(cp, drinkCounts[cp.name]);
             else nextTurnRuleta();
@@ -459,7 +524,9 @@ function showCard(data, onClose) {
     content.style.backgroundColor = '';
 
     document.getElementById('card-title').innerText = data.text;
-    document.getElementById('card-icon').className = `main-icon fa-solid ${data.icon}`;
+    const iconEl = document.getElementById('card-icon');
+    iconEl.className = `main-icon fa-solid ${data.icon}`;
+    iconEl.style.color = data.iconColor || '';
     document.getElementById('card-desc').innerText = data.desc;
 
     const btnClose = document.getElementById('btn-close-modal');
@@ -469,6 +536,8 @@ function showCard(data, onClose) {
         document.getElementById('card-modal').style.display = 'none';
         clearLayer(document.getElementById('modal-particles'));
         btnClose.onclick = oldOnClick;
+        // Ya se ve el marcador: si venía un EXTRA TIME, que destellen las cartitas
+        flashPendingEffects();
         if (onClose) onClose();
     };
 

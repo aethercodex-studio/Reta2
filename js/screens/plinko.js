@@ -1,8 +1,10 @@
 import { GameState } from '../main.js';
-import { pickCategory, CATEGORY_COLORS, iconColorFor } from '../data/mezcla.js';
-import { allChallenges } from '../data/retos.js';
+import { pickChallenge, CATEGORY_COLORS, iconColorFor } from '../data/mezcla.js';
+import { allChallenges, resolveChallenge } from '../data/retos.js';
+import { noteChallengeShown } from '../data/historial.js';
 import { burstParticles, confettiRain, goldenExplosion, clearLayer, GOLD_PALETTE } from '../utils/effects.js';
 import { renderIndexRows } from '../utils/playerIndex.js';
+import { activeEffects, applyChallengeEffects, flashPendingEffects, subscribeEffects } from '../utils/efectos.js';
 
 // --- INICIO CONFIGURACIÓN DE AUDIO (PLINKO) ---
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -63,7 +65,9 @@ const PEG_ROWS_MIN = 6;
 const PEG_ROWS_MAX = 12;
 const BIN_GAP = 58;                                // hueco entre la última fila y las cestas
 const MOUTH_H = 44;                                // boca de la cesta: ahí se para la bola
-const BASKET_H = 230;
+const BASKET_H = 265;                              // da para las descripciones largas sin cortarlas
+const DESC_FONT_MAX = 9.8;                         // tamaño normal del texto de la cesta (igual que el CSS)
+const DESC_FONT_MIN = 6.6;                         // hasta aquí se encoge si el reto es muy largo
 const PEG_R = 8;
 const POST_R = 10;
 const BALL_R = 15;
@@ -90,6 +94,12 @@ const SUB_DT = 1 / 240;       // paso fijo: rebotes estables aunque bajen los fp
 const CAM_TWEEN = 0.6;
 const GOLDEN_CHANCE = 0.15;   // probabilidad de que una de las 3 cestas de reto sea dorada
 const COUNTDOWN_FROM = 3;
+const COUNTDOWN_WAIT_MS = 350;   // desde que se elige la última bola hasta el 3
+const COUNTDOWN_STEP_MS = 550;   // lo que se queda cada número en pantalla
+const COUNTDOWN_GO_MS = 300;     // el "¡YA!" antes de soltar las bolas
+
+// Las cestas de reto nunca son de beber: esas ya tienen sus 4 cestas fijas
+const RETO_CATEGORIES = ['sencillos', 'hot', 'extremo'];
 
 // Patrones de obstáculos: cada ronda se genera uno distinto, pero siempre ordenado
 const PATTERNS = ['triangulos', 'triangulos', 'rombos', 'panal', 'arcos', 'anillos'];
@@ -118,6 +128,8 @@ export function startPlinko() {
     round = 0;
     bindPlinkoEvents();
     newRound();
+    // Las cuentas atrás de los retos activos repintan el marcador cada segundo
+    subscribeEffects(renderPlinkoIndex);
 }
 
 function bindPlinkoEvents() {
@@ -264,11 +276,22 @@ function buildBins() {
             continue;
         }
         const pick = pickRetoChallenge(used);
+
+        // El nombre del compañero se sortea AQUÍ, no al caer la bola: las cestas
+        // se leen mientras se elige, así que tiene que estar puesto desde antes.
+        // Si luego cae ahí la bola de ese mismo jugador, el reto se anula.
+        const partner = pick.challenge.description.includes('{playerName}')
+            ? randomPlayerName()
+            : null;
+
         list.push({
             cat: pick.category,
             text: pick.challenge.text,
             icon: pick.challenge.icon,
-            desc: pick.challenge.description.replace('{playerName}', 'el otro jugador')
+            iconColor: pick.challenge.iconColor || null,
+            challenge: pick.challenge,
+            partner,
+            desc: pick.challenge.description.replace(/\{playerName\}/g, partner || 'el otro jugador')
         });
     }
 
@@ -277,20 +300,30 @@ function buildBins() {
 }
 
 /**
+ * Un jugador cualquiera del grupo, para los retos que nombran a alguien. Con
+ * menos de dos jugadores no hay a quién nombrar y se deja el genérico.
+ */
+function randomPlayerName() {
+    const players = GameState.players;
+    if (!players || players.length < 2) return null;
+    return players[Math.floor(Math.random() * players.length)].name;
+}
+
+/** El reto nombra al dueño de la bola que ha caído: no se puede hacer, se anula. */
+function isVoidForOwner(bin, owner) {
+    return !!(bin && bin.partner && owner && bin.partner === owner.name);
+}
+
+/**
  * Reto al azar respetando la mezcla, pero sin cartas de beber: esas ya tienen
- * sus 4 cestas fijas. Se evita repetir reto en la misma ronda.
+ * sus 4 cestas fijas. `used` evita repetir reto en la misma ronda, y el sorteo
+ * respeta el historial de apariciones. Los retos dinámicos (el del color
+ * prohibido) se concretan dentro de pickChallenge.
  */
 function pickRetoChallenge(used) {
-    for (let attempt = 0; attempt < 40; attempt++) {
-        const category = pickCategory(['sencillos', 'hot', 'extremo']);
-        const pool = allChallenges[category] || [];
-        if (!pool.length) continue;
-        const challenge = pool[Math.floor(Math.random() * pool.length)];
-        if (used.has(challenge.id)) continue;
-        used.add(challenge.id);
-        return { challenge, category };
-    }
-    return { challenge: allChallenges.sencillos[0], category: 'sencillos' };
+    const pick = pickChallenge(null, used, RETO_CATEGORIES) ||
+                 pickChallenge(null, null, RETO_CATEGORIES);
+    return pick || { challenge: resolveChallenge(allChallenges.sencillos[0]), category: 'sencillos' };
 }
 
 // ================= OBSTÁCULOS =================
@@ -417,7 +450,7 @@ function renderBaskets() {
             el.style.color = bin.cat === 'extremo' ? '#FFFFFF' : '#000000';
         }
 
-        const iconStyle = bin.golden ? '' : ` style="color:${iconColorFor(bin.cat)}"`;
+        const iconStyle = bin.golden ? '' : ` style="color:${bin.iconColor || iconColorFor(bin.cat)}"`;
         el.innerHTML =
             `<div class="basket-mouth"></div>` +
             `<div class="basket-body">` +
@@ -428,6 +461,23 @@ function renderBaskets() {
             `</div>`;
 
         holder.appendChild(el);
+    });
+
+    fitBasketText();
+}
+
+/**
+ * Baja la letra de las descripciones que no quepan en su cesta. La mayoría se
+ * quedan al tamaño de siempre; solo los retos con textos kilométricos se
+ * encogen, y así no se corta ninguno a media frase.
+ */
+function fitBasketText() {
+    document.querySelectorAll('#plinko-baskets .basket-desc').forEach(el => {
+        el.style.fontSize = '';
+        for (let size = DESC_FONT_MAX; size >= DESC_FONT_MIN; size -= 0.3) {
+            el.style.fontSize = `${size.toFixed(1)}px`;
+            if (el.scrollHeight <= el.clientHeight) return;
+        }
     });
 }
 
@@ -464,7 +514,7 @@ function pickBall(slot) {
     renderPlinkoIndex();
 
     // Cuando todos tienen bola, empieza la cuenta atrás
-    if (pickIndex >= order.length) countdownTimer = setTimeout(runCountdown, 600);
+    if (pickIndex >= order.length) countdownTimer = setTimeout(runCountdown, COUNTDOWN_WAIT_MS);
 }
 
 function assignBall(ball, player) {
@@ -511,11 +561,11 @@ function runCountdown() {
             countdownTimer = setTimeout(() => {
                 layer.classList.remove('show', 'go');
                 startDrop();
-            }, 430);
+            }, COUNTDOWN_GO_MS);
             return;
         }
         n--;
-        countdownTimer = setTimeout(tick, 1000);
+        countdownTimer = setTimeout(tick, COUNTDOWN_STEP_MS);
     };
     tick();
 }
@@ -665,6 +715,8 @@ function landBall(b) {
 function onBallLanded(b) {
     const bin = bins[b.bin];
     const el = document.querySelector(`.plinko-basket[data-bin="${b.bin}"]`);
+    // El reto le manda hacer algo con él mismo: se anula para esta bola
+    const anulado = isVoidForOwner(bin, b.owner);
 
     if (el) {
         el.classList.remove('hit');
@@ -674,10 +726,26 @@ function onBallLanded(b) {
         const hits = el.querySelector('.basket-hits');
         if (hits && b.owner) {
             const tag = document.createElement('span');
-            tag.className = 'basket-hit';
-            tag.innerHTML = `<span class="hit-dot" style="background:${b.owner.color}"></span>${b.owner.name}`;
+            tag.className = `basket-hit${anulado ? ' hit-void' : ''}`;
+            tag.innerHTML = `<span class="hit-dot" style="background:${b.owner.color}"></span>` +
+                            `${b.owner.name}${anulado ? ' <i class="fa-solid fa-ban"></i>' : ''}`;
+            if (anulado) tag.title = 'El reto le toca con él mismo: se anula';
             hits.appendChild(tag);
         }
+    }
+
+    // Retos con cuenta atrás y carta EXTRA TIME: se los queda el dueño de la bola.
+    // Aquí no hay carta que tape el marcador, así que el destello va al momento.
+    // Solo cuentan como aparición las cestas donde ha caído alguna bola.
+    if (bin && bin.challenge && b.owner && !anulado) {
+        // Si caen varias bolas en la misma cesta, la carta se ha visto una vez
+        if (!bin.counted) {
+            bin.counted = true;
+            noteChallengeShown(bin.challenge);
+        }
+        // bin.desc ya viene con el nombre del compañero puesto desde buildBins
+        applyChallengeEffects(bin.challenge, b.owner.name, bin.desc);
+        flashPendingEffects();
     }
 
     // En la cesta dorada solo suena prize.mp3
@@ -988,15 +1056,17 @@ function renderPlinkoIndex() {
     renderIndexRows(list, order.map((p, i) => {
         const ball = balls.find(b => b.owner && b.owner.name === p.name);
         const bin = ball && ball.landed ? bins[ball.bin] : null;
+        const anulado = isVoidForOwner(bin, ball && ball.owner);
         return {
             name: p.name,
             color: p.color,
             rank: i + 1,
             badge: bin
-                ? `<i class="fa-solid ${bin.icon}"></i>`
+                ? `<i class="fa-solid ${anulado ? 'fa-ban' : bin.icon}"></i>`
                 : (ball ? `#${ball.slot + 1}` : '—'),
             active: !!current && current.name === p.name,
-            highlight: !!(bin && bin.golden)
+            highlight: !!(bin && bin.golden),
+            effects: activeEffects(p.name)
         };
     }));
 }

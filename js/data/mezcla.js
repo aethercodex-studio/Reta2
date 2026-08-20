@@ -1,5 +1,6 @@
 // Mezcla de retos: porcentaje de cada categoría que aparecerá en los minijuegos.
-import { allChallenges } from './retos.js';
+import { allChallenges, resolveChallenge } from './retos.js';
+import { weightOf } from './historial.js';
 
 export const CATEGORIES = ['beber', 'sencillos', 'hot', 'extremo'];
 
@@ -141,24 +142,70 @@ export function pickCategory(allowed = CATEGORIES) {
 }
 
 /**
- * Reto al azar respetando la mezcla. `filterFn` permite excluir retos
- * (p. ej. los de beber en la ruleta); si una categoría se queda sin
- * candidatos, se prueban las demás antes de rendirse.
+ * Sorteo dentro de una categoría respetando el peso que le da el historial
+ * (1 si no ha salido nunca, 0,5 si ya salió una vez). Si todos pesan 0, reparto
+ * uniforme: es mejor repetir que no dar carta.
  */
-export function pickChallenge(filterFn = null) {
+export function pickWeighted(list) {
+    const total = list.reduce((s, c) => s + weightOf(c), 0);
+    if (total <= 0) return list[Math.floor(Math.random() * list.length)];
+
+    let r = Math.random() * total;
+    for (const challenge of list) {
+        r -= weightOf(challenge);
+        if (r < 0) return challenge;
+    }
+    return list[list.length - 1];
+}
+
+/**
+ * Reto al azar respetando la mezcla de porcentajes.
+ *
+ *   filterFn     excluye retos (p. ej. los individuales en la maquinita)
+ *   excludeIds   Set con los ids ya usados en esta misma tanda (un tablero, una
+ *                ruleta, una tira de rodillo...). Evita ver el mismo reto dos
+ *                veces en la misma pantalla; los ids sorteados se van añadiendo.
+ *   allowed      categorías permitidas (plinko deja fuera las de beber)
+ *
+ * Cada descarte es "a poder ser": si al aplicarlo una categoría se quedara sin
+ * cartas, se ignora antes que romper la mezcla. Por eso las categorías cortas
+ * (beber son 3 cartas) siguen repitiendo, que es justo lo que se busca de ellas.
+ *
+ * Los retos dinámicos (el del color prohibido) se concretan aquí, así que el
+ * reto que sale ya viene con su color y su título definitivos.
+ */
+export function pickChallenge(filterFn = null, excludeIds = null, allowed = CATEGORIES) {
+    const pool = allowed.filter(c => CATEGORIES.includes(c));
     const eligible = {};
-    CATEGORIES.forEach(cat => {
-        eligible[cat] = filterFn ? allChallenges[cat].filter(filterFn) : allChallenges[cat];
+
+    pool.forEach(cat => {
+        let list = filterFn ? allChallenges[cat].filter(filterFn) : allChallenges[cat];
+
+        // Fuera los retirados por repetidos... salvo que no quedara ninguno
+        const available = list.filter(c => weightOf(c) > 0);
+        if (available.length) list = available;
+
+        // Y fuera los ya sorteados en esta tanda... con la misma salvedad
+        if (excludeIds && excludeIds.size) {
+            const unused = list.filter(c => !excludeIds.has(c.id));
+            if (unused.length) list = unused;
+        }
+
+        eligible[cat] = list;
     });
 
-    const withStock = CATEGORIES.filter(cat => eligible[cat].length > 0);
+    const withStock = pool.filter(cat => eligible[cat].length > 0);
     if (!withStock.length) return null;
 
     const category = pickCategory(withStock);
-    const list = eligible[category];
-    return { challenge: list[Math.floor(Math.random() * list.length)], category };
+    const picked = pickWeighted(eligible[category]);
+    if (excludeIds) excludeIds.add(picked.id);
+
+    return { challenge: resolveChallenge(picked), category };
 }
 
+/** Categoría de un reto. Se busca por id porque los retos dinámicos son copias. */
 export function categoryOf(challenge) {
-    return CATEGORIES.find(cat => allChallenges[cat].includes(challenge)) || 'sencillos';
+    if (!challenge) return 'sencillos';
+    return CATEGORIES.find(cat => allChallenges[cat].some(c => c.id === challenge.id)) || 'sencillos';
 }

@@ -1,7 +1,9 @@
 import { GameState, getRandomOtherPlayer } from '../main.js';
 import { pickChallenge, CATEGORY_COLORS, iconColorFor } from '../data/mezcla.js';
+import { noteChallengeShown } from '../data/historial.js';
 import { celebrateGoldenCard, celebrateVictory, celebratePodium, clearLayer } from '../utils/effects.js';
 import { renderIndexRows, rankByPosition } from '../utils/playerIndex.js';
+import { activeEffects, applyChallengeEffects, flashPendingEffects, subscribeEffects } from '../utils/efectos.js';
 
 // --- INICIO CONFIGURACIÓN DE AUDIO (DADO + PREMIO) ---
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -79,6 +81,8 @@ export function startOca() {
     document.getElementById('show-dice-btn').onclick = showDice;
     document.getElementById('btn-close-modal').onclick = closeCardModal;
     bindDiceEvents();
+    // Las cuentas atrás de los retos activos repintan el marcador cada segundo
+    subscribeEffects(renderPlayerIndex);
 
     updateTurnUI();
     drawTokens();
@@ -125,7 +129,8 @@ function renderPlayerIndex() {
             rank: i + 1,
             badge: `<i class="fa-solid ${i === 0 ? 'fa-trophy' : 'fa-medal'}"></i>`,
             done: true,
-            highlight: i === 0
+            highlight: i === 0,
+            effects: activeEffects(p.name)
         });
     });
 
@@ -137,7 +142,8 @@ function renderPlayerIndex() {
             color: player.color,
             rank: finishOrder.length + rank,
             badge: pos,
-            active: current && player.name === current.name
+            active: current && player.name === current.name,
+            effects: activeEffects(player.name)
         });
     });
 
@@ -226,6 +232,9 @@ function generateBoard() {
     };
     Object.keys(specialSlots).forEach(key => assignSpecial(key, specialSlots[key]));
 
+    // Sin repetir reto dentro del mismo tablero (mientras queden cartas)
+    const usedIds = new Set();
+
     for (let i = 0; i <= LAST_TILE; i++) {
         let tileData = { num: i, type: 'normal' };
 
@@ -239,7 +248,7 @@ function generateBoard() {
 
         // Si es normal, pre-asignar un reto (según la mezcla elegida) para extraer su color e icono
         if (tileData.type === 'normal') {
-            const pick = pickChallenge();
+            const pick = pickChallenge(null, usedIds) || pickChallenge();
             tileData.challenge = pick.challenge;
             tileData.category = pick.category;
         }
@@ -282,8 +291,10 @@ function generateBoard() {
             continue;
         } else {
             // Es una carta de reto o de beber: color según su categoría
+            // (salvo el reto del color prohibido, que trae su propio color)
             tileEl.style.backgroundColor = CATEGORY_COLORS[tileData.category];
-            iconHtml = `<i class="fa-solid ${tileData.challenge.icon}" style="color:${iconColorFor(tileData.category)}; opacity: 0.8;"></i>`;
+            const iconColor = tileData.challenge.iconColor || iconColorFor(tileData.category);
+            iconHtml = `<i class="fa-solid ${tileData.challenge.icon}" style="color:${iconColor}; opacity: 0.8;"></i>`;
         }
 
         tileEl.innerHTML = `<span class="tile-num">${i}</span>${iconHtml}`;
@@ -622,7 +633,7 @@ function showSilverOvershootCard() {
     content.className = 'challenge-card cartoon-box silver';
     content.style.backgroundColor = '';
     document.getElementById('card-title').innerText = '¡CASI!';
-    document.getElementById('card-icon').className = 'main-icon fa-solid fa-arrow-rotate-left';
+    setCardIcon('fa-arrow-rotate-left');
     document.getElementById('card-desc').innerText = 'Retrocede los puntos extra.';
     
     document.getElementById('btn-close-modal').style.display = 'none';
@@ -685,11 +696,21 @@ function resolveTile(pos) {
             desc: `¡${cp.name} ha llegado a la casilla dorada! Invéntate un reto y el resto de jugadores tendrán que cumplirlo.`,
             cat: 'golden'
         }; break;
-        default:
+        default: {
             // Utilizamos el reto pre-asignado a la casilla
             let finalDesc = tile.challenge.description.replace('{playerName}', getRandomOtherPlayer(cp.name));
-            cardData = { text: tile.challenge.text, icon: tile.challenge.icon, desc: finalDesc, cat: tile.category };
+            // Esta es la carta que ve el jugador: cuenta como aparición
+            noteChallengeShown(tile.challenge);
+            // Retos con cuenta atrás y carta EXTRA TIME: se le anotan al jugador.
+            // Se pasa finalDesc para que el marcador guarde el reto con el nombre puesto.
+            finalDesc += applyChallengeEffects(tile.challenge, cp.name, finalDesc);
+            renderPlayerIndex();
+            cardData = {
+                text: tile.challenge.text, icon: tile.challenge.icon, desc: finalDesc,
+                cat: tile.category, iconColor: tile.challenge.iconColor
+            };
             break;
+        }
     }
 
     if (showModal && cardData) {
@@ -725,7 +746,7 @@ function showFinishCard(player, place) {
     content.className = `challenge-card cartoon-box ${isWinner ? 'golden' : 'sencillos'}`;
     content.style.backgroundColor = '';
     document.getElementById('card-title').innerText = isWinner ? '¡HAS GANADO!' : `¡${place}º PUESTO!`;
-    document.getElementById('card-icon').className = `main-icon fa-solid ${isWinner ? 'fa-trophy' : 'fa-medal'}`;
+    setCardIcon(isWinner ? 'fa-trophy' : 'fa-medal');
     document.getElementById('card-desc').innerText = isWinner
         ? `¡${player.name} ha ganado! Como recompensa, puedes elegir una regla para el resto de jugadores hasta que termine la partida.`
         : `¡${player.name} ha llegado a la meta en ${place}º puesto! El resto de jugadores sigue peleando por el podio.`;
@@ -758,7 +779,7 @@ function showFinalStandings() {
     content.className = 'challenge-card cartoon-box golden standings';
     content.style.backgroundColor = '';
     document.getElementById('card-title').innerText = '¡FIN DE LA PARTIDA!';
-    document.getElementById('card-icon').className = 'main-icon fa-solid fa-ranking-star';
+    setCardIcon('fa-ranking-star');
     document.getElementById('card-desc').innerText =
         finishOrder.map((name, i) => `${i + 1}º  ${name}`).join('\n');
 
@@ -774,6 +795,13 @@ function showFinalStandings() {
     celebrateVictory();
 }
 
+/** Icono de la carta. El color solo lo trae el reto del color prohibido. */
+function setCardIcon(icon, color) {
+    const iconEl = document.getElementById('card-icon');
+    iconEl.className = `main-icon fa-solid ${icon}`;
+    iconEl.style.color = color || '';
+}
+
 function showCard(data) {
     pendingFinalPos = data.finalPos;
     pendingStepMs = data.stepMs || 400;
@@ -781,7 +809,7 @@ function showCard(data) {
     content.className = `challenge-card cartoon-box ${data.cat}`;
     content.style.backgroundColor = '';
     document.getElementById('card-title').innerText = data.text;
-    document.getElementById('card-icon').className = `main-icon fa-solid ${data.icon}`;
+    setCardIcon(data.icon, data.iconColor);
     document.getElementById('card-desc').innerText = data.desc;
     document.getElementById('card-modal').style.display = 'flex';
 
@@ -794,6 +822,8 @@ function showCard(data) {
 function closeCardModal() {
     document.getElementById('card-modal').style.display = 'none';
     clearLayer(document.getElementById('modal-particles'));
+    // Ya se ve el marcador: si venía un EXTRA TIME, que destellen las cartitas
+    flashPendingEffects();
     if (pendingFinalPos !== null) {
         let target = pendingFinalPos;
         let stepMs = pendingStepMs;

@@ -1,7 +1,9 @@
 import { GameState } from '../main.js';
 import { pickChallenge, categoryOf } from '../data/mezcla.js';
+import { noteChallengeShown } from '../data/historial.js';
 import { burstParticles, confettiRain, goldenExplosion, clearLayer, celebrateGoldenCard, GOLD_PALETTE } from '../utils/effects.js';
 import { renderIndexRows } from '../utils/playerIndex.js';
+import { activeEffects, applyChallengeEffects, flashPendingEffects, subscribeEffects } from '../utils/efectos.js';
 
 // --- INICIO CONFIGURACIÓN DE AUDIO (SLOT MACHINE) ---
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -55,6 +57,19 @@ export function startMaquinita() {
     resetSlotVisuals();
     renderMaquinitaIndex();
     bindMaquinitaEvents();
+    // Las cuentas atrás de los retos activos repintan el marcador cada segundo
+    subscribeEffects(renderMaquinitaIndex);
+}
+
+/**
+ * La maquinita SIEMPRE empareja a dos jugadores, así que los retos marcados
+ * como exclusivamente individuales (exclusivoIndividual: 1) no pueden salir.
+ * Si la mezcla se quedara sin candidatos, se tira sin filtro antes que dejar
+ * la tirada en blanco.
+ */
+function pickPairChallenge(usedIds = null) {
+    const pick = pickChallenge(c => !c.exclusivoIndividual, usedIds) || pickChallenge();
+    return pick ? pick.challenge : null;
 }
 
 /** Índice con las apariciones de cada jugador en la máquina. */
@@ -67,7 +82,8 @@ function renderMaquinitaIndex() {
         color: p.color,
         badge: appearCounts[p.name] || 0,
         // En oro quien tiene el RETO DE ORO garantizado esperando
-        highlight: goldenQueue.includes(p.name)
+        highlight: goldenQueue.includes(p.name),
+        effects: activeEffects(p.name)
     })));
 }
 
@@ -134,7 +150,7 @@ function spinSlots() {
     let p1 = GameState.players[Math.floor(Math.random() * GameState.players.length)];
     let otherPlayers = GameState.players.filter(p => p.name !== p1.name);
     let p2 = otherPlayers[Math.floor(Math.random() * otherPlayers.length)];
-    let ch = pickChallenge().challenge;
+    let ch = pickPairChallenge();
 
     if (isGolden) {
         buildReel('reel-1', generatePlayerStrip(goldItem()));
@@ -147,7 +163,7 @@ function spinSlots() {
     } else {
         buildReel('reel-1', generatePlayerStrip({ text: p1.name, icon: 'fa-user', color: p1.color }));
         buildReel('reel-2', generatePlayerStrip({ text: p2.name, icon: 'fa-user', color: p2.color }));
-        buildReel('reel-3', generateChallengeStrip({ text: ch.text, icon: ch.icon, color: '#111' }));
+        buildReel('reel-3', generateChallengeStrip({ text: ch.text, icon: ch.icon, color: ch.iconColor || '#111' }));
     }
 
     // Arrancar los tres rodillos
@@ -189,12 +205,21 @@ function generatePlayerStrip(winner) {
     return items;
 }
 
+/**
+ * Tira de relleno del rodillo de retos. Son 25 cartas que solo se ven pasar
+ * borrosas, así que NO cuentan como aparición: eso solo lo hace la carta que
+ * queda en la línea de premio (ver showSlotModal). El Set solo sirve para que la
+ * tira se vea variada.
+ */
 function generateChallengeStrip(winner) {
     const items = [];
+    const usedIds = new Set();
     for (let i = 0; i < STRIP_LEN - 1; i++) {
         if (Math.random() < 0.18) { items.push(goldItem()); continue; }
-        const c = pickChallenge().challenge;
-        items.push({ text: c.text, icon: c.icon, color: '#111' });
+        const c = pickPairChallenge(usedIds);
+        // La tira debe tener siempre STRIP_LEN items o el rodillo se desalinea
+        if (!c) { items.push(goldItem()); continue; }
+        items.push({ text: c.text, icon: c.icon, color: c.iconColor || '#111' });
     }
     items.push(winner);
     return items;
@@ -289,6 +314,9 @@ function showSlotModal(p1, p2, ch, isGolden, forcedPlayer = null, forcedMileston
     const btnClose = document.getElementById('btn-close-modal');
     const oldOnClick = btnClose.onclick;
 
+    // El color solo lo trae el reto del color prohibido; el resto hereda el de la carta
+    document.getElementById('card-icon').style.color = '';
+
     if (isGolden) {
         const chosen = forcedPlayer || GameState.players[Math.floor(Math.random() * GameState.players.length)];
         content.className = 'challenge-card cartoon-box golden';
@@ -316,11 +344,23 @@ function showSlotModal(p1, p2, ch, isGolden, forcedPlayer = null, forcedMileston
 
         const cat = categoryOf(ch);
 
+        // Esta es la carta que ven los jugadores: cuenta como aparición
+        noteChallengeShown(ch);
+
+        // El reto es de los dos: la cuenta atrás (o el EXTRA TIME) va a ambos.
+        // En el marcador cada uno se guarda su versión, con el nombre del otro
+        // en vez del "el otro jugador" genérico que sale en la carta.
+        const extra = applyChallengeEffects(ch, [p1.name, p2.name],
+            name => ch.description.replace('{playerName}', name === p1.name ? p2.name : p1.name));
+
         content.className = `challenge-card cartoon-box ${cat}`;
         content.style.backgroundColor = '';
         document.getElementById('card-title').innerText = `${p1.name} y ${p2.name}`;
-        document.getElementById('card-icon').className = `main-icon fa-solid ${ch.icon}`;
-        document.getElementById('card-desc').innerText = ch.description.replace('{playerName}', 'el otro jugador');
+        const iconEl = document.getElementById('card-icon');
+        iconEl.className = `main-icon fa-solid ${ch.icon}`;
+        iconEl.style.color = ch.iconColor || '';
+        document.getElementById('card-desc').innerText =
+            ch.description.replace('{playerName}', 'el otro jugador') + extra;
     }
 
     renderMaquinitaIndex();
@@ -330,6 +370,8 @@ function showSlotModal(p1, p2, ch, isGolden, forcedPlayer = null, forcedMileston
         clearLayer(document.getElementById('modal-particles'));
         resetSlotVisuals();
         btnClose.onclick = oldOnClick;
+        // Ya se ve el marcador: si venía un EXTRA TIME, que destellen las cartitas
+        flashPendingEffects();
     };
 
     document.getElementById('card-modal').style.display = 'flex';

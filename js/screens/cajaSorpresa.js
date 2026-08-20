@@ -1,7 +1,9 @@
 import { GameState, getRandomOtherPlayer } from '../main.js';
 import { pickChallenge } from '../data/mezcla.js';
+import { noteChallengeShown } from '../data/historial.js';
 import { burstParticles, clearLayer, celebrateGoldenCard, GOLD_PALETTE } from '../utils/effects.js';
 import { renderIndexRows } from '../utils/playerIndex.js';
+import { activeEffects, applyChallengeEffects, flashPendingEffects, subscribeEffects } from '../utils/efectos.js';
 
 // --- INICIO CONFIGURACIÓN DE AUDIO (CAJA SORPRESA) ---
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -88,6 +90,8 @@ export function startCajaSorpresa() {
 
     bindCajaEvents();
     generateBoxes();
+    // Las cuentas atrás de los retos activos repintan el marcador cada segundo
+    subscribeEffects(renderCajaIndex);
 }
 
 function bindCajaEvents() {
@@ -155,8 +159,11 @@ function buildContents(count) {
     const list = [{ kind: 'golden' }];
     for (let i = 0; i < BOMB_COUNT; i++) list.push({ kind: 'bomba' });
 
+    // Sin repetir reto dentro de la misma tanda de cajas
+    const usedIds = new Set();
+
     for (let i = 0; i < count - 1 - BOMB_COUNT; i++) {
-        const pick = pickChallenge();
+        const pick = pickChallenge(null, usedIds) || pickChallenge();
         list.push(pick
             ? { kind: 'reto', challenge: pick.challenge, cat: pick.category }
             : { kind: 'reto', cat: 'beber', challenge: {
@@ -327,11 +334,18 @@ function revealBox(b, cp) {
         return;
     }
 
-    const desc = b.content.challenge.description.replace('{playerName}', getRandomOtherPlayer(cp.name));
+    // Esta es la carta que ve el jugador: cuenta como aparición
+    noteChallengeShown(b.content.challenge);
+
+    // Retos con cuenta atrás y carta EXTRA TIME: se le anotan a quien abre la caja.
+    // Se pasa retoDesc para que el marcador guarde el reto con el nombre puesto.
+    const retoDesc = b.content.challenge.description.replace('{playerName}', getRandomOtherPlayer(cp.name));
+    const desc = retoDesc + applyChallengeEffects(b.content.challenge, cp.name, retoDesc);
     renderCajaIndex();
     showCard({
         text: b.content.challenge.text,
         icon: b.content.challenge.icon,
+        iconColor: b.content.challenge.iconColor,
         cat: b.content.cat,
         desc
     }, () => finishBox(b, false));
@@ -478,7 +492,9 @@ function showCard(data, onClose) {
     content.style.backgroundColor = '';
 
     document.getElementById('card-title').innerText = data.text;
-    document.getElementById('card-icon').className = `main-icon fa-solid ${data.icon}`;
+    const iconEl = document.getElementById('card-icon');
+    iconEl.className = `main-icon fa-solid ${data.icon}`;
+    iconEl.style.color = data.iconColor || '';
     document.getElementById('card-desc').innerText = data.desc;
 
     const btnClose = document.getElementById('btn-close-modal');
@@ -488,6 +504,8 @@ function showCard(data, onClose) {
         document.getElementById('card-modal').style.display = 'none';
         clearLayer(document.getElementById('modal-particles'));
         btnClose.onclick = oldOnClick;
+        // Ya se ve el marcador: si venía un EXTRA TIME, que destellen las cartitas
+        flashPendingEffects();
         if (onClose) onClose();
     };
 
@@ -548,6 +566,7 @@ function renderCajaIndex() {
         badge: openedCounts[p.name] || 0,
         active: !!cp && cp.name === p.name && remaining() > 0,
         // En oro quien ha encontrado el RETO DE ORO
-        highlight: goldenFinders.includes(p.name)
+        highlight: goldenFinders.includes(p.name),
+        effects: activeEffects(p.name)
     })));
 }

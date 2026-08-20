@@ -1,5 +1,7 @@
 import { initSelectorEvent } from './screens/selectorJuego.js';
 import { initMezclaUI } from './screens/mezclaUI.js';
+import { clearAllEffects } from './utils/efectos.js';
+import { clearHistory, historyStats } from './data/historial.js';
 
 const colors = ['#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FF00FF', '#00FFFF', '#FFA500', '#8A2BE2'];
 
@@ -63,8 +65,17 @@ window.goToScreen = function(screenId) {
     if(screenId === 'menu-screen' && GameState.players.length < 1) {
         alert("¡Añade al menos un jugador!"); return;
     }
+    // Volver al inicio es empezar de cero: se cortan las cuentas atrás pendientes
+    // y el historial de apariciones vuelve a estar en blanco
+    if (screenId === 'home-screen') { clearAllEffects(); clearHistory(); }
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     document.getElementById(screenId).classList.add('active');
+};
+
+// Resumen del historial de apariciones, para comprobar la rotación desde la consola
+window.retosHistorial = () => {
+    console.table(historyStats());
+    return historyStats();
 };
 
 // Inicialización de Eventos Generales

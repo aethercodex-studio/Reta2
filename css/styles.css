@@ -318,13 +318,16 @@ body { margin: 0; padding: 0; background-color: var(--bg-color); overflow: hidde
     background-color: rgba(255,255,255,0.95);
     padding: clamp(7px, 1vw, 14px);
     font-size: clamp(0.72rem, calc(0.55rem + 0.6vw), 0.95rem);
+    /* Con 8 jugadores y hasta 6 retos activos cada uno, el panel se saldría de
+       la pantalla: a partir de ahí se hace scroll dentro */
+    max-height: 100%; overflow-y: auto;
 }
 .side-index h3 { margin: 0 0 0.7em 0; font-size: 1.1em; text-align: center; border-bottom: 2px solid black; padding-bottom: 0.35em; }
 .side-index h3 i { margin-right: 0.35em; }
 .index-note { margin: 0.85em 0 0; font-size: 0.62em; line-height: 1.3; text-align: center; opacity: 0.7; border-top: 2px dashed rgba(0,0,0,0.25); padding-top: 0.6em; }
 
 .index-row {
-    display: flex; align-items: center; gap: 0.5em; margin-bottom: 0.35em;
+    display: flex; align-items: center; flex-wrap: wrap; gap: 0.5em; margin-bottom: 0.35em;
     padding: 0.2em 0.35em; border-radius: 8px; border: 2px solid transparent;
 }
 .index-color { width: 0.95em; height: 0.95em; border-radius: 50%; border: 2px solid black; flex-shrink: 0; }
@@ -355,6 +358,109 @@ body { margin: 0; padding: 0; background-color: var(--bg-color); overflow: hidde
     background: var(--gold-dark); color: #fff8d0; border-color: var(--gold-dark);
 }
 
+/*
+ * RETOS ACTIVOS (con cuenta atrás)
+ * Cartitas dentro de la fila del jugador: icono del reto + tiempo restante.
+ * El panel es estrecho, así que se van a su propia línea (flex 100%) en vez de
+ * empujar el nombre; siguen siendo parte de la fila del jugador.
+ */
+.index-effects {
+    flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 0.3em;
+    margin-top: 0.15em; padding-left: 0.15em;
+}
+.effect-chip {
+    display: inline-flex; align-items: center; gap: 0.32em;
+    font-size: 0.84em; line-height: 1.65;
+    background: #fff; color: #000; border: 2px solid #000; border-radius: 7px;
+    padding: 0.05em 0.4em; box-shadow: 2px 2px 0 #000;
+    cursor: pointer; transition: transform 0.12s ease;
+}
+/* Cartita señalada: se agranda y sale el globo con el reto entero */
+.effect-chip-open {
+    transform: scale(1.18); border-color: #7b2ff7;
+    box-shadow: 2px 2px 0 #000, 0 0 0.5em rgba(123,47,247,0.6);
+}
+.effect-chip i { font-size: 1.2em; }
+.effect-time { font-variant-numeric: tabular-nums; letter-spacing: 0.5px; }
+
+/* Menos de 30 segundos: la cartita avisa */
+@keyframes effectEnding {
+    0%, 100% { background: #fff; }
+    50%      { background: #ffd0d0; }
+}
+.effect-chip-ending { animation: effectEnding 1s ease-in-out infinite; border-color: #a00000; }
+
+/*
+ * Destello del EXTRA TIME: las cartitas de todos los jugadores crecen y se
+ * iluminan un momento, para que se vea que les han ampliado el tiempo.
+ * Mientras dura, el marcador no se repinta (ver js/utils/efectos.js).
+ */
+/* El pico se queda en 1.3: más grande y las cartitas se pisarían entre ellas */
+@keyframes effectBoost {
+    0%   { transform: scale(1);    background: #fff;    box-shadow: 2px 2px 0 #000; }
+    18%  { transform: scale(1.3);  background: #fff6c2; box-shadow: 0 0 1em #ffc400, 2px 2px 0 #000; }
+    45%  { transform: scale(1.14); background: #ffe066; box-shadow: 0 0 0.7em #ffc400, 2px 2px 0 #000; }
+    70%  { transform: scale(1.26); background: #fff6c2; box-shadow: 0 0 1em #ffc400, 2px 2px 0 #000; }
+    100% { transform: scale(1);    background: #fff;    box-shadow: 2px 2px 0 #000; }
+}
+.effect-chip-boost {
+    position: relative; z-index: 5;
+    border-color: var(--gold-dark);
+    animation: effectBoost 2.2s ease-in-out;
+}
+
+/*
+ * GLOBO CON EL RETO COMPLETO
+ * Va colgado del <body> y en position:fixed a propósito: dentro del marcador lo
+ * recortaría su scroll. Lo coloca placeTip() en js/utils/playerIndex.js.
+ */
+#effect-tip {
+    position: fixed; z-index: 120; left: 0; top: 0;
+    width: min(280px, 78vw); padding: 10px 12px;
+    background: #fffdf3; color: #000;
+    border: 4px solid #000; border-radius: 14px; box-shadow: 5px 5px 0 #000;
+    display: none; pointer-events: none;
+    font-size: 0.85rem; line-height: 1.35; text-align: left;
+}
+#effect-tip.show { display: block; }
+#effect-tip .tip-head {
+    display: flex; align-items: center; gap: 8px;
+    border-bottom: 2px dashed rgba(0,0,0,0.25); padding-bottom: 6px; margin-bottom: 6px;
+}
+#effect-tip .tip-head i { font-size: 1.35em; flex-shrink: 0; }
+#effect-tip .tip-title { flex: 1; min-width: 0; font-size: 0.92em; }
+#effect-tip .tip-time {
+    flex-shrink: 0; font-variant-numeric: tabular-nums;
+    background: #ffe066; border: 2px solid #000; border-radius: 6px; padding: 0 0.35em; font-size: 0.85em;
+}
+#effect-tip .tip-desc { display: block; font-size: 0.82em; }
+/* Fijado con un clic: se distingue del que sale solo al pasar por encima */
+#effect-tip.pinned { border-color: #7b2ff7; box-shadow: 5px 5px 0 #7b2ff7; }
+
+/*
+ * ICONO DE COLOR PROHIBIDO
+ * La camiseta se pinta del color prohibido (inline, lo pone el reto) y encima
+ * se le superpone el símbolo de prohibido. Al ser CSS sobre la propia <i>,
+ * funciona igual en la ruleta, el tablero, las cestas, los rodillos y la carta.
+ */
+/* El halo blanco hace que se lea igual el color NEGRO sobre la carta EXTREMO */
+.icon-prohibido {
+    position: relative; display: inline-block;
+    -webkit-text-stroke: 0.09em rgba(0,0,0,0.9);
+    filter: drop-shadow(0 0 0.03em rgba(255,255,255,0.95));
+}
+/* El aro rojo va perfilado en blanco: así se separa de la camiseta aunque el
+   color prohibido sea justo ROJO */
+.icon-prohibido::after {
+    content: "\f05e";                                  /* fa-ban */
+    font-family: "Font Awesome 6 Free"; font-weight: 900;
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1em; color: #d40000;
+    -webkit-text-stroke: 0.035em #fff;
+    text-shadow: 0 0 0.04em #fff, 0 0 0.04em #fff;
+    pointer-events: none;
+}
 
 /* DADO GIGANTE CENTRADO Y 3D */
 #dice-canvas-container {
@@ -620,6 +726,31 @@ body { margin: 0; padding: 0; background-color: var(--bg-color); overflow: hidde
     font-size: 5rem; color: #fff; z-index: 10; text-shadow: 3px 3px 0px #000, -3px -3px 0px #000, 3px -3px 0px #000, -3px 3px 0px #000;
 }
 .ruleta-hint { text-align: center; font-size: 1.1rem; margin: 10px 0 0; }
+
+/* Aviso de lanzamiento demasiado flojo: la tirada no cuenta, se vuelve a girar */
+#ruleta-weak {
+    position: absolute; top: 50%; left: 50%; z-index: 20;
+    transform: translate(-50%, -50%); pointer-events: none;
+    opacity: 0; visibility: hidden;
+}
+#ruleta-weak span {
+    display: block; white-space: nowrap;
+    font-size: clamp(1.2rem, 4.5vw, 2.2rem); letter-spacing: 2px;
+    color: #fff; background: #d40000;
+    border: 5px solid #000; border-radius: 16px;
+    box-shadow: 6px 6px 0 #000;
+    padding: 0.35em 0.7em;
+    text-shadow: 2px 2px 0 #000;
+}
+@keyframes weakFlick {
+    0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.5) rotate(-8deg); }
+    18%  { opacity: 1; transform: translate(-50%, -50%) scale(1.12) rotate(3deg); }
+    32%  { transform: translate(-50%, -50%) scale(0.98) rotate(-2deg); }
+    45%  { transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+    75%  { opacity: 1; }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(1.06); }
+}
+#ruleta-weak.show { visibility: visible; animation: weakFlick 1s ease-out forwards; }
 .extra-spin-tag {
     display: inline-block; vertical-align: middle; margin-left: 10px;
     font-size: 0.8rem; letter-spacing: 1px; padding: 4px 10px;
@@ -836,7 +967,8 @@ body { margin: 0; padding: 0; background-color: var(--bg-color); overflow: hidde
     72%  { transform: scale(0.94) rotate(-1deg); opacity: 1; }
     100% { transform: scale(1.06) rotate(0deg); opacity: 1; }
 }
-#plinko-countdown span.pop { animation: countPop 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) forwards; }
+/* 0,42s para que el rebote quepa dentro de COUNTDOWN_STEP_MS (550 ms) */
+#plinko-countdown span.pop { animation: countPop 0.42s cubic-bezier(0.2, 1.4, 0.4, 1) forwards; }
 
 /* Cestas */
 .plinko-basket {
@@ -857,9 +989,15 @@ body { margin: 0; padding: 0; background-color: var(--bg-color); overflow: hidde
     font-size: 11.5px; line-height: 1.1; letter-spacing: 0.4px;
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
+/*
+ * La descripción se queda con el hueco que sobre en la cesta. No lleva
+ * line-clamp: los textos larguísimos (EL ESCONDITE son 370 caracteres) se
+ * quedarían cortados. En su lugar, fitBasketText() en js/screens/plinko.js le
+ * baja la letra hasta que cabe entera.
+ */
 .basket-desc {
+    flex: 1 1 auto; min-height: 0; overflow: hidden;
     font-size: 9.8px; line-height: 1.22; opacity: 0.92;
-    display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden;
 }
 .basket-hits { margin-top: auto; padding-top: 3px; display: flex; flex-wrap: wrap; gap: 2px; justify-content: center; }
 .basket-hit {
@@ -869,6 +1007,12 @@ body { margin: 0; padding: 0; background-color: var(--bg-color); overflow: hidde
     animation: chipTake 0.4s cubic-bezier(0.2, 1.5, 0.4, 1);
 }
 .basket-hit .hit-dot { width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--border-color); flex-shrink: 0; }
+/* Al jugador le ha tocado un reto que le nombra a él mismo: se anula */
+.basket-hit.hit-void {
+    border-style: dashed; background: #e8e8ee; color: #6a6a76;
+    text-decoration: line-through;
+}
+.basket-hit.hit-void i { color: #c40000; text-decoration: none; }
 
 @keyframes basketHit {
     0%   { transform: translateY(0); }
