@@ -184,6 +184,9 @@ body { margin: 0; padding: 0; background-color: var(--bg-color); overflow: hidde
 .mix-panel h3 { margin: 0 0 14px; font-size: 1.25rem; text-align: center; letter-spacing: 1px; }
 .mix-panel h3 i { margin-right: 6px; }
 
+.mix-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; margin-bottom: 14px; }
+.mix-head h3 { grid-column: 2; margin: 0; }
+
 .mix-presets { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-bottom: 18px; }
 .preset-btn { font-size: 0.82rem; padding: 8px 14px; letter-spacing: 0.5px; }
 .preset-btn.active { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--border-color); outline: 3px solid #000; }
@@ -228,6 +231,74 @@ body { margin: 0; padding: 0; background-color: var(--bg-color); overflow: hidde
 .mix-bar-seg.seg-sencillos { background-color: var(--sencillos); }
 .mix-bar-seg.seg-hot { background-color: var(--hot); }
 .mix-bar-seg.seg-extremo { background-color: var(--extremo); }
+
+/* Botón de ayuda, a la derecha del título del panel */
+.mix-help-btn {
+    grid-column: 3; justify-self: end;
+    background-color: #4D96FF; color: #fff; font-size: 0.78rem; letter-spacing: 0.5px;
+    padding: 7px 13px; border-width: 3px; box-shadow: 3px 3px 0 var(--border-color); white-space: nowrap;
+}
+.mix-help-btn i { margin-right: 5px; }
+.mix-help-btn:hover { transform: translate(-2px, -2px); box-shadow: 5px 5px 0 var(--border-color); }
+.mix-help-btn:active { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--border-color); }
+
+/* Sin sitio para las tres columnas: título arriba y botón centrado debajo */
+@media (max-width: 560px) {
+    .mix-head { grid-template-columns: 1fr; gap: 12px; }
+    .mix-head h3, .mix-help-btn { grid-column: 1; justify-self: center; }
+}
+
+/* ===== TUTORIAL INTERACTIVO DE LA MEZCLA ===== */
+/* El foco es un recuadro transparente con una sombra gigante: todo lo que hay
+   fuera queda oscurecido sin necesidad de cuatro paneles que cuadrar. */
+.mix-tut { display: none; position: fixed; inset: 0; z-index: 120; }
+.mix-tut.show { display: block; }
+
+.mix-tut-spot {
+    position: absolute; border: 4px solid #FFD700; border-radius: 14px;
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.76), 0 0 22px 4px rgba(255, 215, 0, 0.75);
+    transition: top 0.32s ease, left 0.32s ease, width 0.32s ease, height 0.32s ease;
+    pointer-events: none; animation: mixTutPulse 1.5s ease-in-out infinite;
+}
+/* Paso final sin elemento concreto: solo se oscurece la pantalla */
+.mix-tut-spot.no-target { border-color: transparent; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.76); animation: none; }
+
+@keyframes mixTutPulse {
+    0%, 100% { box-shadow: 0 0 0 9999px rgba(0,0,0,0.76), 0 0 18px 3px rgba(255,215,0,0.6); }
+    50%      { box-shadow: 0 0 0 9999px rgba(0,0,0,0.76), 0 0 30px 8px rgba(255,215,0,0.95); }
+}
+
+.mix-tut-bubble {
+    position: absolute; width: min(90vw, 380px); padding: 16px 18px 14px;
+    background: #fff; text-align: center;
+    transition: top 0.32s ease, left 0.32s ease;
+}
+.mix-tut-bubble h4 { margin: 0 0 8px; font-size: 1.1rem; letter-spacing: 0.5px; }
+.mix-tut-bubble p { margin: 0; font-size: 0.85rem; line-height: 1.55; }
+.mix-tut-step { font-size: 0.72rem; color: #777; letter-spacing: 1px; margin-bottom: 4px; }
+
+.mix-tut-dots { display: flex; gap: 7px; justify-content: center; margin: 13px 0 12px; }
+.mix-tut-dots span { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--border-color); background: #fff; }
+.mix-tut-dots span.on { background: #FFD700; }
+
+.mix-tut-nav { display: flex; gap: 8px; justify-content: center; align-items: center; }
+.mix-tut-nav .cartoon-btn { font-size: 0.78rem; padding: 7px 12px; border-width: 3px; box-shadow: 3px 3px 0 var(--border-color); }
+.mix-tut-skip { background-color: #e6e6ec; color: #000; }
+.mix-tut-prev { background-color: #fff; color: #000; }
+.mix-tut-prev[disabled] { opacity: 0.35; cursor: default; }
+.mix-tut-next { background-color: #4ECDC4; color: #000; }
+
+/* Flecha que apunta del bocadillo al elemento resaltado */
+.mix-tut-arrow {
+    position: absolute; width: 0; height: 0; pointer-events: none;
+    transition: top 0.32s ease, left 0.32s ease;
+    filter: drop-shadow(0 0 3px rgba(0,0,0,0.6));
+}
+.mix-tut-arrow.up    { border-left: 15px solid transparent; border-right: 15px solid transparent; border-bottom: 20px solid #FFD700; }
+.mix-tut-arrow.down  { border-left: 15px solid transparent; border-right: 15px solid transparent; border-top: 20px solid #FFD700; }
+.mix-tut-arrow.left  { border-top: 15px solid transparent; border-bottom: 15px solid transparent; border-right: 20px solid #FFD700; }
+.mix-tut-arrow.right { border-top: 15px solid transparent; border-bottom: 15px solid transparent; border-left: 20px solid #FFD700; }
+.mix-tut-arrow.hidden { display: none; }
 
 /* OCA Y TABLERO */
 #oca-screen { position: relative; padding: 10px; }

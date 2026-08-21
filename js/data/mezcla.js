@@ -9,8 +9,8 @@ export const DEFAULT_MIX = { beber: 40, sencillos: 30, hot: 20, extremo: 10 };
 export const PRESETS = {
     calentando: { label: 'Para ir calentando', mix: { beber: 50, sencillos: 40, hot: 10, extremo: 0 } },
     defecto:    { label: 'Por defecto',        mix: { ...DEFAULT_MIX } },
-    atrevido:   { label: 'Atrevido',           mix: { beber: 30, sencillos: 10, hot: 50, extremo: 10 } },
-    valientes:  { label: 'Los más valientes',  mix: { beber: 10, sencillos: 0,  hot: 30, extremo: 60 } }
+    atrevido:   { label: 'Atrevido',           mix: { beber: 20, sencillos: 10, hot: 60, extremo: 10 } },
+    valientes:  { label: 'Los más valientes',  mix: { beber: 10, sencillos: 0,  hot: 40, extremo: 50 } }
 };
 
 /** Color de cada categoría (paleta del juego). */

@@ -82,7 +82,12 @@
 
         <!-- MEZCLA DE RETOS -->
         <div class="mix-panel cartoon-box">
-            <h3><i class="fa-solid fa-sliders"></i> MEZCLA DE RETOS</h3>
+            <div class="mix-head">
+                <h3><i class="fa-solid fa-sliders"></i> MEZCLA DE RETOS</h3>
+                <button class="cartoon-btn mix-help-btn" id="btn-mix-help">
+                    <i class="fa-solid fa-circle-question"></i> ¿Cómo funciona?
+                </button>
+            </div>
 
             <div class="mix-presets">
                 <button class="cartoon-btn preset-btn preset-calentando" data-preset="calentando">Para ir calentando</button>
@@ -119,6 +124,23 @@
                 <div class="mix-bar-seg seg-sencillos"></div>
                 <div class="mix-bar-seg seg-hot"></div>
                 <div class="mix-bar-seg seg-extremo"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TUTORIAL INTERACTIVO DE LA MEZCLA DE RETOS -->
+    <div id="mix-tutorial" class="mix-tut" aria-hidden="true">
+        <div class="mix-tut-spot" id="mix-tut-spot"></div>
+        <div class="mix-tut-arrow" id="mix-tut-arrow"></div>
+        <div class="mix-tut-bubble cartoon-box" id="mix-tut-bubble">
+            <div class="mix-tut-step" id="mix-tut-step">1 / 4</div>
+            <h4 id="mix-tut-title">TÍTULO</h4>
+            <p id="mix-tut-text">Texto</p>
+            <div class="mix-tut-dots" id="mix-tut-dots"></div>
+            <div class="mix-tut-nav">
+                <button class="cartoon-btn mix-tut-skip" id="mix-tut-skip">Saltar</button>
+                <button class="cartoon-btn mix-tut-prev" id="mix-tut-prev"><i class="fa-solid fa-arrow-left"></i></button>
+                <button class="cartoon-btn mix-tut-next" id="mix-tut-next">Siguiente <i class="fa-solid fa-arrow-right"></i></button>
             </div>
         </div>
     </div>

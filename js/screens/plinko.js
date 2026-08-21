@@ -9,13 +9,21 @@ import { activeEffects, applyChallengeEffects, flashPendingEffects, subscribeEff
 // --- INICIO CONFIGURACIÓN DE AUDIO (PLINKO) ---
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 let bounceBuffer = null;
+let jumpBuffer = null;
 let prizeBuffer = null;
 
-// Cargar el sonido del rebote (mismo "toc" que los saltos de la oca)
-fetch('media/audio/jump.mp3')
+// Cargar el sonido del rebote de las bolas contra los pines
+fetch('media/audio/hit.mp3')
     .then(res => res.arrayBuffer())
     .then(data => audioCtx.decodeAudioData(data))
     .then(buffer => bounceBuffer = buffer)
+    .catch(err => console.error("Error cargando el audio hit:", err));
+
+// Cargar el sonido de elegir bola (el mismo "toc" que los saltos de la oca)
+fetch('media/audio/jump.mp3')
+    .then(res => res.arrayBuffer())
+    .then(data => audioCtx.decodeAudioData(data))
+    .then(buffer => jumpBuffer = buffer)
     .catch(err => console.error("Error cargando el audio jump:", err));
 
 // Cargar el sonido del premio dorado
@@ -534,7 +542,7 @@ function assignBall(ball, player) {
     void chip.offsetWidth;
     chip.classList.add('pop');
 
-    playBounce(0.5);
+    playSound(jumpBuffer, 0.5);
 }
 
 /** Cuenta atrás de 3 segundos con los números animados. */
@@ -555,7 +563,6 @@ function runCountdown() {
         span.classList.remove('pop');
         void span.offsetWidth;
         span.classList.add('pop');
-        playBounce(n > 0 ? 0.6 : 1);
 
         if (n === 0) {
             countdownTimer = setTimeout(() => {

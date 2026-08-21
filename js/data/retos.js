@@ -179,7 +179,7 @@ export const allChallenges = {
         {
             id: 'hot_2', text: 'EL CUARTO OSCURO', icon: 'fa-right-left',
             description: 'Intercambia tu ropa con {playerName}. Debéis hacerlo en una habitación lo más oscura posible. ¡Si salís de ahí con la ropa al revés o mal puesta se tiene que quedar así!',
-            exclusivoIndividual: 0, tiempo: 0
+            exclusivoIndividual: 0, tiempo: 900
         },
         {
             id: 'hot_3', text: 'TRAGO ÍNTIMO', icon: 'fa-martini-glass-citrus',
@@ -188,7 +188,7 @@ export const allChallenges = {
         },
         {
             id: 'hot_4', text: 'PROHIBIDO EL COLOR {colorList}', icon: 'fa-shirt icon-prohibido',
-            description: '¡Se te ha prohibido un color! Tienes que quitarte toda la ropa que sea del color indicado',
+            description: '¡Color prohibido! Se ha prohibido el color indicado a TODOS los jugadores del grupo',
             exclusivoIndividual: 0, tiempo: 900, dinamico: 'color'
         },
         {
@@ -204,7 +204,7 @@ export const allChallenges = {
         {
             id: 'hot_7', text: 'CARTA DE CANJEO', icon: 'fa-ticket',
             description: 'Tienes la oportunidad de canjear una prenda de ropa a cambio de poder añadir un modificador extra al próximo reto. P.E: Al siguiente jugador le sale el reto: "Haz un calvo". Modificador aplicado: Haz un calvo durante 10 segundos. ¡El límite lo ponéis vosotros, puedes negociar los límites antes de canjear la prenda!',
-            exclusivoIndividual: 0, tiempo: 0
+            exclusivoIndividual: 1, tiempo: 0
         },
         {
             id: 'hot_8', text: 'GEMI2', icon: 'fa-face-tired',
@@ -214,7 +214,7 @@ export const allChallenges = {
         {
             id: 'hot_9', text: 'SORTEO DE LA ROPA', icon: 'fa-note-sticky',
             description: 'Coge un papel y haz un pedacito por cada jugador (tú incluido), escribe una prenda de ropa o un chupito y mezcla los papeles. Cada jugador debe coger un papelito (tú eliges último), si toca prenda; te la quitas. ¡Si toca chupito; bebes!',
-            exclusivoIndividual: 0, tiempo: 900
+            exclusivoIndividual: 0, tiempo: 1080
         },
         {
             id: 'hot_10', text: 'PHOTOSHOOT', icon: 'fa-camera',
@@ -258,7 +258,7 @@ export const allChallenges = {
         },
         {
             id: 'hot_18', text: 'PROHIBIDO EL COLOR {colorList}', icon: 'fa-shirt icon-prohibido',
-            description: '¡Se te ha prohibido un color! Tienes que quitarte toda la ropa que sea del color indicado',
+            description: '¡Color prohibido! Se ha prohibido el color indicado a TODOS los jugadores del grupo',
             exclusivoIndividual: 0, tiempo: 900, dinamico: 'color'
         },
         {
@@ -294,7 +294,7 @@ export const allChallenges = {
         {
             id: 'hot_27', text: '¿QUIÉN ES QUIÉN?', icon: 'fa-person-half-dress',
             description: 'Debes vendarte los ojos, el resto del grupo decidirá una parte del cuerpo, debes adivinar quién es quién. ¡Por cada fallo, bebes!',
-            exclusivoIndividual: 0, tiempo: 0
+            exclusivoIndividual: 1, tiempo: 0
         },
         {
             id: 'hot_29', text: 'HACE CALOR', icon: 'fa-fire',

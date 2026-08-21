@@ -1,5 +1,6 @@
 import { initSelectorEvent } from './screens/selectorJuego.js';
 import { initMezclaUI } from './screens/mezclaUI.js';
+import { initMixTutorial } from './screens/mixTutorial.js';
 import { clearAllEffects } from './utils/efectos.js';
 import { clearHistory, historyStats } from './data/historial.js';
 
@@ -92,5 +93,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     initSelectorEvent();
     initMezclaUI();
+    initMixTutorial();
     if(GameState.players.length > 0) renderPlayers();
 });

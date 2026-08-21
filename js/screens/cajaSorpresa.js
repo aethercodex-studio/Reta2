@@ -9,6 +9,7 @@ import { activeEffects, applyChallengeEffects, flashPendingEffects, subscribeEff
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 let openBuffer = null;
 let boomBuffer = null;
+let blastBuffer = null;
 let prizeBuffer = null;
 
 // Cargar el sonido de abrir la caja (el mismo "toc" de los saltos de la oca)
@@ -24,6 +25,13 @@ fetch('media/audio/dice.mp3')
     .then(data => audioCtx.decodeAudioData(data))
     .then(buffer => boomBuffer = buffer)
     .catch(err => console.error("Error cargando el audio dice:", err));
+
+// Cargar el sonido de la explosión de la caja bomba
+fetch('media/audio/explosion.mp3')
+    .then(res => res.arrayBuffer())
+    .then(data => audioCtx.decodeAudioData(data))
+    .then(buffer => blastBuffer = buffer)
+    .catch(err => console.error("Error cargando el audio explosion:", err));
 
 // Cargar el sonido del premio dorado
 fetch('media/audio/prize.mp3')
@@ -355,7 +363,7 @@ function revealBox(b, cp) {
 function finishBox(b, isBomb) {
     const victims = isBomb ? nearestBoxes(b, BOMB_VICTIMS) : [];
 
-    explodeBox(b, isBomb ? 1.8 : 1);
+    explodeBox(b, isBomb ? 1.8 : 1, isBomb);
     if (isBomb) shockwave(b);
 
     victims.forEach((v, i) => setTimeout(() => explodeBox(v, 1.35), 200 + i * 170));
@@ -379,7 +387,7 @@ function nearestBoxes(b, n) {
         .map(o => o.box);
 }
 
-function explodeBox(b, power = 1) {
+function explodeBox(b, power = 1, isBomb = false) {
     if (b.gone) return;
     b.gone = true;
 
@@ -394,7 +402,8 @@ function explodeBox(b, power = 1) {
         colors: DEBRIS[b.variant]
     });
 
-    playSound(boomBuffer, Math.min(0.9, 0.42 * power));
+    if (isBomb) playSound(blastBuffer, 1.0);
+    else playSound(boomBuffer, Math.min(0.9, 0.42 * power));
 
     b.el.classList.add('boom');
     setTimeout(() => b.el.remove(), 480);
