@@ -25,6 +25,7 @@ let ticker = null;
 let seq = 0;
 let boostUntil = 0;
 let flashPending = false;
+let pendingChallenges = [];
 
 /**
  * Avisa a un marcador de que hay que repintarse. Devuelve la función para
@@ -165,7 +166,17 @@ export function doubleAllEffects() {
  * marcador ya está a la vista cuando las cartitas crecen y se iluminan.
  */
 export function flashPendingEffects() {
-    if (!flashPending) return false;
+    let startedAny = false;
+    
+    if (pendingChallenges.length > 0) {
+        pendingChallenges.forEach(({ name, challenge, description }) => {
+            addTimedChallenge(name, challenge, description);
+        });
+        pendingChallenges = [];
+        startedAny = true;
+    }
+
+    if (!flashPending && !startedAny) return false;
     flashPending = false;
     if (!Object.keys(active).length) return false;
 
@@ -178,6 +189,7 @@ export function flashPendingEffects() {
 /** Borra todos los retos activos (partida nueva). */
 export function clearAllEffects() {
     Object.keys(active).forEach(name => delete active[name]);
+    pendingChallenges = [];
     boostUntil = 0;
     flashPending = false;
     stopTicker();
@@ -224,15 +236,11 @@ export function applyChallengeEffects(challenge, playerNames, describe = null) {
     if (!names.length) return '';
 
     if (challenge.tiempo > 0) {
-        const lines = names.map(name => {
+        names.forEach(name => {
             const desc = typeof describe === 'function' ? describe(name) : describe;
-            const { status, replaced } = addTimedChallenge(name, challenge, desc);
-            const base = `${name}: cuenta atrás de ${formatRemaining(challenge.tiempo)} en marcha`;
-            return status === 'replaced'
-                ? `${base} (ya tenía ${MAX_EFFECTS}, así que se le va "${replaced}")`
-                : base;
+            pendingChallenges.push({ name, challenge, description: desc });
         });
-        return `\n\n${lines.join('\n')}`;
+        return `\n\nEl contador de ${formatRemaining(challenge.tiempo)} minutos empieza en cuanto se cierre la carta`;
     }
 
     return '';

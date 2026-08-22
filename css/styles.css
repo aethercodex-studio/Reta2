@@ -647,20 +647,20 @@ body { margin: 0; padding: 0; background-color: var(--bg-color); overflow: hidde
 /* MODAL Y CARTAS */
 #card-modal { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.85); display: none; justify-content: center; align-items: center; z-index: 100; }
 /* Nunca más grande que la pantalla: en móvil (y en horizontal) se ajusta sola */
-.challenge-card { width: min(320px, 90vw); height: min(480px, 88vh); padding: clamp(12px, 3vw, 20px); display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; position: relative; z-index: 2; }
+.challenge-card { width: min(480px, 90vw); height: min(720px, 88vh); padding: clamp(18px, 4vw, 30px); display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; position: relative; z-index: 2; }
 .challenge-card.beber { background-color: var(--beber); color: black; }
 .challenge-card.sencillos { background-color: var(--sencillos); color: black; }
 .challenge-card.hot { background-color: var(--hot); color: black; }
 .challenge-card.extremo { background-color: var(--extremo); color: var(--extremo-text); }
-.challenge-card h2 { font-size: clamp(1.25rem, 5.5vw, 1.8rem); margin: 10px 0; }
-.challenge-card i.main-icon { font-size: clamp(3rem, 17vh, 6rem); margin: auto 0; }
-.challenge-card p { font-size: clamp(0.9rem, 3.6vw, 1.2rem); }
-.close-card-btn { margin-top: auto; }
+.challenge-card h2 { font-size: clamp(1.5rem, 6.5vw, 2.4rem); margin: 15px 0; }
+.challenge-card i.main-icon { font-size: clamp(4rem, 19vh, 7.5rem); margin: auto 0; }
+.challenge-card p { font-size: clamp(1.1rem, 4.5vw, 1.5rem); }
+.close-card-btn { margin-top: auto; font-size: clamp(1.4rem, 5vw, 2.2rem); padding: clamp(12px, 2vh, 18px) clamp(24px, 6vw, 40px); }
 
 /* Carta de clasificación final: cabe una lista de hasta 8 jugadores */
-.challenge-card.standings i.main-icon { font-size: 3.2rem; margin: 6px 0; }
+.challenge-card.standings i.main-icon { font-size: 4.8rem; margin: 9px 0; }
 .challenge-card.standings p {
-    font-size: 1rem; line-height: 1.65; text-align: left; margin: 0 auto;
+    font-size: 1.5rem; line-height: 1.65; text-align: left; margin: 0 auto;
     letter-spacing: 1px;
 }
 
@@ -695,7 +695,7 @@ body { margin: 0; padding: 0; background-color: var(--bg-color); overflow: hidde
     pointer-events: none;
 }
 .challenge-card.golden h2 {
-    font-size: clamp(1.35rem, 6vw, 2rem);
+    font-size: clamp(1.5rem, 6.5vw, 2.4rem);
     color: #fff8d0;
     -webkit-text-stroke: 2px var(--gold-dark);
     text-shadow: 3px 3px 0 var(--gold-dark);
@@ -728,7 +728,7 @@ body { margin: 0; padding: 0; background-color: var(--bg-color); overflow: hidde
     pointer-events: none;
 }
 .challenge-card.silver h2 {
-    font-size: clamp(1.35rem, 6vw, 2rem);
+    font-size: clamp(1.5rem, 6.5vw, 2.4rem);
     color: #ffffff;
     -webkit-text-stroke: 2px #555;
     text-shadow: 3px 3px 0 #555;
@@ -1245,7 +1245,7 @@ body { margin: 0; padding: 0; background-color: var(--bg-color); overflow: hidde
     overflow: hidden;
 }
 .challenge-card.bomba h2 {
-    font-size: clamp(1.35rem, 6vw, 2rem); color: #fff;
+    font-size: clamp(1.5rem, 6.5vw, 2.4rem); color: #fff;
     -webkit-text-stroke: 2px #3d0000; text-shadow: 3px 3px 0 #3d0000; letter-spacing: 1px;
 }
 .challenge-card.bomba i.main-icon {
