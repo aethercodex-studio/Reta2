@@ -4,6 +4,7 @@ import { noteChallengeShown } from '../data/historial.js';
 import { burstParticles, confettiRain, goldenExplosion, clearLayer, celebrateGoldenCard, GOLD_PALETTE } from '../utils/effects.js';
 import { renderIndexRows } from '../utils/playerIndex.js';
 import { activeEffects, applyChallengeEffects, flashPendingEffects, subscribeEffects } from '../utils/efectos.js';
+import { setupBombaModal, cleanupBomba } from '../utils/bombaCard.js';
 
 // --- INICIO CONFIGURACIÓN DE AUDIO (SLOT MACHINE) ---
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -366,6 +367,7 @@ function showSlotModal(p1, p2, ch, isGolden, forcedPlayer = null, forcedMileston
     renderMaquinitaIndex();
 
     btnClose.onclick = () => {
+        cleanupBomba();
         document.getElementById('card-modal').style.display = 'none';
         clearLayer(document.getElementById('modal-particles'));
         resetSlotVisuals();
@@ -374,6 +376,7 @@ function showSlotModal(p1, p2, ch, isGolden, forcedPlayer = null, forcedMileston
         flashPendingEffects();
     };
 
+    setupBombaModal(isGolden || isSafe ? null : ch);
     document.getElementById('card-modal').style.display = 'flex';
     if (isGolden) celebrateGoldenCard();
 }

@@ -329,8 +329,9 @@ function isVoidForOwner(bin, owner) {
  * prohibido) se concretan dentro de pickChallenge.
  */
 function pickRetoChallenge(used) {
-    const pick = pickChallenge(null, used, RETO_CATEGORIES) ||
-                 pickChallenge(null, null, RETO_CATEGORIES);
+    const noBomba = c => c.id !== 'hot_36' && c.id !== 'extremos_25';
+    const pick = pickChallenge(noBomba, used, RETO_CATEGORIES) ||
+                 pickChallenge(noBomba, null, RETO_CATEGORIES);
     return pick || { challenge: resolveChallenge(allChallenges.sencillos[0]), category: 'sencillos' };
 }
 

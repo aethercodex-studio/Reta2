@@ -3,6 +3,7 @@ import { initMezclaUI } from './screens/mezclaUI.js';
 import { initMixTutorial } from './screens/mixTutorial.js';
 import { clearAllEffects } from './utils/efectos.js';
 import { clearHistory, historyStats } from './data/historial.js';
+import { cleanupBomba } from './utils/bombaCard.js';
 
 const colors = ['#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FF00FF', '#00FFFF', '#FFA500', '#8A2BE2'];
 
@@ -68,6 +69,7 @@ window.goToScreen = function(screenId) {
     }
     // Volver al inicio es empezar de cero: se cortan las cuentas atrás pendientes
     // y el historial de apariciones vuelve a estar en blanco
+    cleanupBomba();
     if (screenId === 'home-screen') { clearAllEffects(); clearHistory(); }
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     document.getElementById(screenId).classList.add('active');

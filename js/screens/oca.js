@@ -4,6 +4,7 @@ import { noteChallengeShown } from '../data/historial.js';
 import { celebrateGoldenCard, celebrateVictory, celebratePodium, clearLayer } from '../utils/effects.js';
 import { renderIndexRows, rankByPosition } from '../utils/playerIndex.js';
 import { activeEffects, applyChallengeEffects, flashPendingEffects, subscribeEffects } from '../utils/efectos.js';
+import { setupBombaModal, cleanupBomba } from '../utils/bombaCard.js';
 
 // --- INICIO CONFIGURACIÓN DE AUDIO (DADO + PREMIO) ---
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -49,15 +50,18 @@ function playDiceSound() {
 }
 // --- FIN CONFIGURACIÓN DE AUDIO (DADO + PREMIO) ---
 
-// 80 celdas de rejilla: SALIDA (2) + casillas 1..76 (76) + META (2) = 8 filas exactas de 10
-const LAST_TILE = 77;
+// 54 celdas de rejilla: SALIDA (2) + casillas 1..49 (49) + META (3) = 6 filas exactas de 9
+const LAST_TILE = 50;
+const GOLDEN_TILE = 46;
 
 // Cadenas de teletransporte
-const ADVANCE_COUNT = 6, ADVANCE_MIN_GAP = 4, ADVANCE_MAX_GAP = 6;
-const RETRO_COUNT = 3, RETRO_MIN_GAP = 6, RETRO_MAX_GAP = 8;
+const ADVANCE_COUNT = 4, ADVANCE_MIN_GAP = 6, ADVANCE_MAX_GAP = 10;
+const RETRO_COUNT = 2, RETRO_MIN_GAP = 10, RETRO_MAX_GAP = 18;
+const SAFE_COUNT = 2;
 
 let advanceChain = [];
 let retroChain = [];
+let usedBoardIds = new Set();
 
 // Nombres en orden de llegada a la meta. Quien termina sale del turno,
 // pero la partida sigue para pelear el 2º y 3er puesto.
@@ -88,24 +92,37 @@ export function startOca() {
     drawTokens();
     
     // --- Comandos de depuración (God Mode) ---
-    window.godMode = function(playerName, pos) {
-        if (GameState.playerPositions[playerName] !== undefined) {
-            GameState.playerPositions[playerName] = Math.max(0, Math.min(LAST_TILE, pos));
-            drawTokens();
-            console.log(`[God Mode] Jugador ${playerName} movido a la casilla ${GameState.playerPositions[playerName]}`);
+    window.godMode = function(playerName, pos, trigger = true) {
+        const key = GameState.playerPositions[playerName] !== undefined
+            ? playerName
+            : Object.keys(GameState.playerPositions).find(n => n.toLowerCase() === String(playerName).toLowerCase());
+
+        if (key !== undefined) {
+            const player = GameState.players.find(p => p.name === key);
+            const prevPos = GameState.playerPositions[key];
+            const nextPos = Math.max(0, Math.min(LAST_TILE, pos));
+            GameState.playerPositions[key] = nextPos;
+            if (prevPos !== nextPos) checkTileRefresh(prevPos);
+            drawTokens(key, 'big');
+            console.log(`[God Mode] Jugador ${key} movido a la casilla ${nextPos}`);
+            if (trigger && player) {
+                const cp = GameState.players[GameState.currentPlayerIndex];
+                const isCurrent = cp && cp.name === key;
+                resolveTile(nextPos, player, isCurrent);
+            }
         } else {
             console.warn(`[God Mode] Jugador ${playerName} no encontrado.`);
         }
     };
-    window.moveCurrent = function(pos) {
+    window.moveCurrent = function(pos, trigger = true) {
         const cp = GameState.players[GameState.currentPlayerIndex];
-        if (cp) window.godMode(cp.name, pos);
+        if (cp) window.godMode(cp.name, pos, trigger);
     };
 
     console.log("%c👑 GOD MODE ACTIVADO", "color: gold; font-size: 16px; font-weight: bold; text-shadow: 1px 1px 2px black;");
     console.log("%cComandos disponibles:", "color: #4CAF50; font-size: 14px; font-weight: bold;");
-    console.log("👉 %cmoveCurrent(casilla)%c - Mueve al jugador del turno actual a la casilla indicada. (ej: moveCurrent(75))", "color: #2196F3; font-weight: bold;", "color: inherit;");
-    console.log("👉 %cgodMode('Nombre', casilla)%c - Mueve al jugador indicado a la casilla especificada.", "color: #2196F3; font-weight: bold;", "color: inherit;");
+    console.log("👉 %cmoveCurrent(casilla)%c - Mueve al jugador del turno actual a la casilla indicada y activa su reto. (ej: moveCurrent(49))", "color: #2196F3; font-weight: bold;", "color: inherit;");
+    console.log("👉 %cgodMode('Nombre', casilla)%c - Mueve al jugador indicado a la casilla y activa su reto.", "color: #2196F3; font-weight: bold;", "color: inherit;");
 }
 
 /**
@@ -180,8 +197,8 @@ function planWarpChains(goldenTile) {
     const reserved = new Set([0, LAST_TILE, LAST_TILE - 1, goldenTile]);
 
     for (let attempt = 0; attempt < 500; attempt++) {
-        const advance = buildChain(ADVANCE_COUNT, ADVANCE_MIN_GAP, ADVANCE_MAX_GAP, 3, 62);
-        const retro = buildChain(RETRO_COUNT, RETRO_MIN_GAP, RETRO_MAX_GAP, 6, 68);
+        const advance = buildChain(ADVANCE_COUNT, ADVANCE_MIN_GAP, ADVANCE_MAX_GAP, 3, 43);
+        const retro = buildChain(RETRO_COUNT, RETRO_MIN_GAP, RETRO_MAX_GAP, 12, 45);
         if (!advance || !retro) continue;
 
         const all = [...advance, ...retro];
@@ -191,8 +208,8 @@ function planWarpChains(goldenTile) {
     }
 
     // Reparto de seguridad (no debería hacer falta): separación mínima fija
-    const advance = Array.from({length: ADVANCE_COUNT}, (_, i) => 4 + i * ADVANCE_MIN_GAP);
-    const retro = Array.from({length: RETRO_COUNT}, (_, i) => 41 + i * RETRO_MIN_GAP);
+    const advance = [4, 13, 24, 35];
+    const retro = [19, 39];
     return { advance, retro };
 }
 
@@ -201,8 +218,8 @@ function generateBoard() {
     board.innerHTML = '';
     GameState.boardTiles = [];
 
-    // Casilla RETO DE ORO: siempre cerca del final del tablero
-    const goldenTile = 70 + Math.floor(Math.random() * 5); // 70..74
+    // Casilla RETO DE ORO fija en la 46 y calavera en la 49
+    const goldenTile = GOLDEN_TILE;
 
     // Cadenas de teletransporte adelante/atrás
     const chains = planWarpChains(goldenTile);
@@ -210,7 +227,7 @@ function generateBoard() {
     retroChain = chains.retro;
 
     // Resto de casillas especiales (las de beber ya salen de la mezcla de retos)
-    let specialSlots = { safe: 6 };
+    let specialSlots = { safe: SAFE_COUNT };
     let specialMap = {};
     let availableIndexes = [];
     for (let i = 1; i <= LAST_TILE - 2; i++) {
@@ -218,7 +235,7 @@ function generateBoard() {
         availableIndexes.push(i);
     }
 
-    const assignSpecial = (type, count, minGap = 5) => {
+    const assignSpecial = (type, count, minGap = 6) => {
         let placed = [];
         for(let i=0; i<count; i++) {
             let validIndexes = availableIndexes.filter(idx => placed.every(p => Math.abs(idx - p) >= minGap));
@@ -233,10 +250,10 @@ function generateBoard() {
     Object.keys(specialSlots).forEach(key => assignSpecial(key, specialSlots[key]));
 
     // Sin repetir reto dentro del mismo tablero (mientras queden cartas)
-    const usedIds = new Set();
+    usedBoardIds = new Set();
 
     for (let i = 0; i <= LAST_TILE; i++) {
-        let tileData = { num: i, type: 'normal' };
+        let tileData = { num: i, type: 'normal', retoHecho: false };
 
         if (i === 0) tileData.type = 'start';
         else if (i === LAST_TILE) tileData.type = 'end';
@@ -248,7 +265,7 @@ function generateBoard() {
 
         // Si es normal, pre-asignar un reto (según la mezcla elegida) para extraer su color e icono
         if (tileData.type === 'normal') {
-            const pick = pickChallenge(null, usedIds) || pickChallenge();
+            const pick = pickChallenge(null, usedBoardIds) || pickChallenge();
             tileData.challenge = pick.challenge;
             tileData.category = pick.category;
         }
@@ -290,16 +307,65 @@ function generateBoard() {
             board.appendChild(tileEl);
             continue;
         } else {
-            // Es una carta de reto o de beber: color según su categoría
-            // (salvo el reto del color prohibido, que trae su propio color)
-            tileEl.style.backgroundColor = CATEGORY_COLORS[tileData.category];
-            const iconColor = tileData.challenge.iconColor || iconColorFor(tileData.category);
-            iconHtml = `<i class="fa-solid ${tileData.challenge.icon}" style="color:${iconColor}; opacity: 0.8;"></i>`;
+            renderNormalTileContent(tileEl, tileData);
+            board.appendChild(tileEl);
+            continue;
         }
 
         tileEl.innerHTML = `<span class="tile-num">${i}</span>${iconHtml}`;
         board.appendChild(tileEl);
     }
+}
+
+function renderNormalTileContent(tileEl, tileData) {
+    tileEl.style.backgroundColor = CATEGORY_COLORS[tileData.category];
+    const iconColor = tileData.challenge.iconColor || iconColorFor(tileData.category);
+    tileEl.innerHTML = `<span class="tile-num">${tileData.num}</span>` +
+        `<i class="fa-solid ${tileData.challenge.icon}" style="color:${iconColor}; opacity: 0.8;"></i>`;
+}
+
+function hasPlayerOnTile(pos) {
+    return GameState.players.some(p => !finishOrder.includes(p.name) && GameState.playerPositions[p.name] === pos);
+}
+
+/**
+ * Si la casilla ya tuvo un reto resuelto (retoHecho) y acaba de quedar vacía,
+ * actualiza su reto y lanza una animación visible tipo pop-up.
+ */
+function checkTileRefresh(pos) {
+    const tile = GameState.boardTiles[pos];
+    if (!tile || tile.type !== 'normal' || !tile.retoHecho || hasPlayerOnTile(pos)) return;
+
+    tile.retoHecho = false;
+    const prevId = tile.challenge ? tile.challenge.id : null;
+    const exclude = new Set(usedBoardIds);
+    if (prevId) exclude.add(prevId);
+
+    const pick = pickChallenge(c => c.id !== prevId, exclude)
+              || pickChallenge(null, usedBoardIds)
+              || pickChallenge();
+    if (!pick) return;
+
+    tile.challenge = pick.challenge;
+    tile.category = pick.category;
+    usedBoardIds.add(pick.challenge.id);
+
+    const tileEl = document.getElementById(`tile-${pos}`);
+    if (!tileEl) return;
+
+    renderNormalTileContent(tileEl, tile);
+    tileEl.classList.remove('tile-refreshed');
+    void tileEl.offsetWidth;
+    tileEl.classList.add('tile-refreshed');
+
+    const pop = document.createElement('span');
+    pop.className = 'tile-change-pop';
+    pop.textContent = '¡NUEVO!';
+    tileEl.appendChild(pop);
+    setTimeout(() => {
+        pop.remove();
+        tileEl.classList.remove('tile-refreshed');
+    }, 1450);
 }
 
 function drawTokens(animPlayerName = null, animType = null) {
@@ -583,8 +649,8 @@ function startFaceShuffle(totalMs) {
 }
 
 // --- RESOLUCIÓN DE CASILLAS ---
-function animatePlayerTo(targetPos, callback, stepMs = 400) {
-    const cp = GameState.players[GameState.currentPlayerIndex];
+function animatePlayerTo(targetPos, callback, stepMs = 400, playerOverride = null) {
+    const cp = playerOverride || GameState.players[GameState.currentPlayerIndex];
     let currentStep = GameState.playerPositions[cp.name];
 
     if (currentStep === targetPos) {
@@ -596,8 +662,10 @@ function animatePlayerTo(targetPos, callback, stepMs = 400) {
 
     const jumpInterval = setInterval(() => {
         if (currentStep !== targetPos) {
+            const prevPos = currentStep;
             currentStep += step;
             GameState.playerPositions[cp.name] = currentStep;
+            checkTileRefresh(prevPos);
             drawTokens(cp.name, currentStep !== targetPos ? 'normal' : 'big');
             playSound(jumpBuffer, 0.4);
         } else {
@@ -645,8 +713,8 @@ function closeSilverOvershootCard() {
     document.getElementById('btn-close-modal').style.display = 'block';
 }
 
-function resolveTile(pos) {
-    const cp = GameState.players[GameState.currentPlayerIndex];
+function resolveTile(pos, playerOverride = null, advanceTurn = true) {
+    const cp = playerOverride || GameState.players[GameState.currentPlayerIndex];
     const tile = GameState.boardTiles[pos];
 
     let cardData = null;
@@ -656,7 +724,7 @@ function resolveTile(pos) {
 
     switch(tile.type) {
         case 'start': showModal = false; break;
-        case 'end': handleFinish(cp); return;
+        case 'end': handleFinish(cp, advanceTurn); return;
         case 'safe': cardData = { text: 'CASILLA SEGURA', icon: 'fa-shield-halved', desc: '¡Te has librado!', cat: 'sencillos' }; break;
         case 'advance': {
             const next = advanceChain.find(n => n > pos);
@@ -697,6 +765,8 @@ function resolveTile(pos) {
             cat: 'golden'
         }; break;
         default: {
+            // Marcamos la casilla para renovarla cuando quede vacía de jugadores
+            tile.retoHecho = true;
             // Utilizamos el reto pre-asignado a la casilla
             let finalDesc = tile.challenge.description.replace('{playerName}', getRandomOtherPlayer(cp.name));
             // Esta es la carta que ve el jugador: cuenta como aparición
@@ -707,7 +777,8 @@ function resolveTile(pos) {
             renderPlayerIndex();
             cardData = {
                 text: tile.challenge.text, icon: tile.challenge.icon, desc: finalDesc,
-                cat: tile.category, iconColor: tile.challenge.iconColor
+                cat: tile.category, iconColor: tile.challenge.iconColor,
+                challenge: tile.challenge
             };
             break;
         }
@@ -716,29 +787,33 @@ function resolveTile(pos) {
     if (showModal && cardData) {
         cardData.finalPos = finalPos;
         cardData.stepMs = warpStep ? 190 : 400;
+        cardData.player = cp;
+        cardData.advanceTurn = advanceTurn;
         showCard(cardData);
     }
     else {
-        animatePlayerTo(finalPos, nextTurn);
+        animatePlayerTo(finalPos, advanceTurn ? nextTurn : null, 400, cp);
     }
 }
 
 let pendingFinalPos = null;
 let pendingStepMs = 400;
+let pendingPlayer = null;
+let pendingAdvanceTurn = true;
 
 /** Un jugador llega a la meta: se le da su puesto y la partida continúa. */
-function handleFinish(player) {
+function handleFinish(player, advanceTurn = true) {
     if (!finishOrder.includes(player.name)) finishOrder.push(player.name);
     const place = finishOrder.length;
     renderPlayerIndex();
-    showFinishCard(player, place);
+    showFinishCard(player, place, advanceTurn);
 }
 
 /**
  * Carta de llegada a meta. El 1º se lleva el premio de poner una regla;
  * el resto pelea por el podio y la partida sigue.
  */
-function showFinishCard(player, place) {
+function showFinishCard(player, place, advanceTurn = true) {
     pendingFinalPos = null;
     const isWinner = place === 1;
 
@@ -758,7 +833,7 @@ function showFinishCard(player, place) {
         btnClose.onclick = closeCardModal;
 
         if (isGameOver()) showFinalStandings();
-        else nextTurn();
+        else if (advanceTurn) nextTurn();
     };
 
     document.getElementById('card-modal').style.display = 'flex';
@@ -805,12 +880,15 @@ function setCardIcon(icon, color) {
 function showCard(data) {
     pendingFinalPos = data.finalPos;
     pendingStepMs = data.stepMs || 400;
+    pendingPlayer = data.player || null;
+    pendingAdvanceTurn = data.advanceTurn !== false;
     const content = document.getElementById('card-content');
     content.className = `challenge-card cartoon-box ${data.cat}`;
     content.style.backgroundColor = '';
     document.getElementById('card-title').innerText = data.text;
     setCardIcon(data.icon, data.iconColor);
     document.getElementById('card-desc').innerText = data.desc;
+    setupBombaModal(data.challenge);
     document.getElementById('card-modal').style.display = 'flex';
 
     if (data.cat === 'golden') {
@@ -820,18 +898,23 @@ function showCard(data) {
 }
 
 function closeCardModal() {
+    cleanupBomba();
     document.getElementById('card-modal').style.display = 'none';
     clearLayer(document.getElementById('modal-particles'));
     // Ya se ve el marcador: si venía un EXTRA TIME, que destellen las cartitas
     flashPendingEffects();
+    const shouldAdvance = pendingAdvanceTurn;
+    const movedPlayer = pendingPlayer;
+    pendingAdvanceTurn = true;
+    pendingPlayer = null;
     if (pendingFinalPos !== null) {
         let target = pendingFinalPos;
         let stepMs = pendingStepMs;
         pendingFinalPos = null;
         pendingStepMs = 400;
         // El salto solo mueve la ficha: la casilla de destino no se vuelve a resolver
-        animatePlayerTo(target, nextTurn, stepMs);
-    } else {
+        animatePlayerTo(target, shouldAdvance ? nextTurn : null, stepMs, movedPlayer);
+    } else if (shouldAdvance) {
         nextTurn();
     }
 }

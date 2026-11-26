@@ -321,6 +321,16 @@ export const allChallenges = {
             id: 'hot_35', text: 'LA POSTURA', icon: 'fa-child-reaching',
             description: 'El resto del grupo decide una postura para ti y {playerName}. Tenéis que aguantarla durante 1 minuto. ¡El primero que se mueva se bebe dos chupitos!',
             exclusivoIndividual: 0, tiempo: 60
+        },
+		{
+            id: 'hot_36', text: 'LA BOMBA HOT', icon: 'fa-solid fa-bomb',
+            description: 'El clásico juego de la bomba, coged un objeto que represente la bomba, cuando le déis a "Listo", empezará a sonar una música, que se parará de forma aleatoria. Mientras tanto tenéis que pasaros la bomba entre vosotros, cuando se pare la música, la bomba explota, a quién le explote, se tiene que quitar UNA prenda de ropa',
+            exclusivoIndividual: 0, tiempo: 0
+        },
+				{
+            id: 'hot_37', text: 'NEGOCIACIÓN HOT', icon: 'fa-business-time',
+            description: 'Es tu oportunidad para negociar con {playerName}. Pídele lo que quieras, pero ofrecele algo que pueda ineteresarle. Tienes hasta 3 ofertas. Si las rechaza todas, no hay trato y te toca beber!',
+            exclusivoIndividual: 0, tiempo: 0
         }
     ],
 
@@ -415,6 +425,16 @@ export const allChallenges = {
             id: 'extremos_24', text: 'EL ESLABÓN DÉBIL', icon: 'fa-square-poll-vertical',
             description: 'A la de tres, todos señaláis a la vez al jugador que creáis que aguanta menos bebiendo. El más señalado se bebe un chupito.',
             exclusivoIndividual: 1, tiempo: 0
+        },
+		{
+            id: 'extremos_25', text: 'LA BOMBA', icon: 'fa-solid fa-bomb',
+            description: 'El clásico juego de la bomba, coged un objeto que represente la bomba, cuando le déis a "Listo", empezará a sonar una música, que se parará de forma aleatoria. Mientras tanto tenéis que pasaros la bomba entre vosotros, cuando se pare la música, la bomba explota, a quién le explote ¡chupito!',
+            exclusivoIndividual: 0, tiempo: 0
+        },
+		{
+			id: 'extremos_26', text: 'NEGOCIEMOS', icon: 'fa-business-time',
+            description: 'Es tu oportunidad para negociar con {playerName}. Pídele lo que quieras, pero ofrecele algo que pueda ineteresarle. Tienes hasta 3 ofertas. Si las rechaza todas, no hay trato y te toca beber!',
+            exclusivoIndividual: 0, tiempo: 0
         }
     ]
 };

@@ -36,8 +36,10 @@
             </div>
             <div class="game-card cartoon-box game-card-ruleta" id="btn-play-ruleta">
                 <span class="card-art art-wheel">
-                    <span class="rueda"><span></span><span></span><span></span><span></span></span>
-                    <span class="rueda-aguja"></span>
+                    <span class="rueda">
+                        <span class="rueda-centro"></span>
+                    </span>
+                    <span class="rueda-bola"></span>
                 </span>
                 LA RULETA
             </div>
@@ -182,28 +184,59 @@
 
     <!-- PANTALLA 4: LA RULETA -->
     <div id="ruleta-screen" class="screen">
-        <div class="top-bar">
+        <div class="top-bar ruleta-top">
             <button class="cartoon-btn" onclick="window.goToScreen('menu-screen')"><i class="fa-solid fa-house"></i></button>
+            <div class="ruleta-headline">
+                <h2 id="ruleta-turn-indicator">Apuesta: ...</h2>
+                <p class="ruleta-subhint" id="ruleta-subhint">Elige ROJO, NEGRO o VERDE</p>
+            </div>
         </div>
-        
+
         <div class="mode-layout">
             <div id="ruleta-index" class="side-index cartoon-box">
-                <h3><i class="fa-solid fa-beer-mug-empty"></i> Tragos</h3>
+                <h3><i class="fa-solid fa-trophy"></i> Aciertos</h3>
                 <div id="ruleta-index-list"></div>
-                <p class="index-note">Cada 5 tragos, ¡giro extra!</p>
+                <p class="index-note">Acierta para sumar +1 y salvarte. ¡El VERDE da RETO DE ORO!</p>
             </div>
 
-            <div class="ruleta-container">
-            <h2 id="ruleta-turn-indicator">Turno de: ...</h2>
-
-            <div class="wheel-wrapper">
-                <div class="wheel-pointer">
-                    <i class="fa-solid fa-location-dot"></i>
+            <div class="ruleta-stage" id="ruleta-stage">
+                <div id="ruleta-spin-popup" aria-live="polite">
+                    <span><i class="fa-solid fa-rotate"></i> ¡Gira la ruleta!</span>
                 </div>
-                <div id="ruleta-wheel" class="wheel"></div>
-                <div id="ruleta-weak"><span>¡MÁS FUERTE!</span></div>
-            </div>
-            <p class="ruleta-hint">Arrastra para girar</p>
+
+                <div class="casino-table">
+                    <button type="button" class="bet-zone bet-rojo cartoon-box" id="bet-rojo" data-color="rojo">
+                        <span class="bet-title">ROJO</span>
+                        <span class="bet-nums">1·3·5·8·10·12</span>
+                        <span class="bet-payout">x2 <i class="fa-solid fa-coins"></i></span>
+                        <div class="bet-chips" id="chips-rojo"></div>
+                    </button>
+
+                    <div class="casino-wheel-col">
+                        <div class="wheel-wrapper" id="ruleta-wheel-wrap">
+                            <canvas id="ruleta-canvas"></canvas>
+                            <div id="ruleta-weak"><span>¡MÁS FUERTE!</span></div>
+                            <div id="ruleta-result-pill"><span></span></div>
+                        </div>
+                        <p class="ruleta-hint" id="ruleta-hint">Esperando apuestas...</p>
+                    </div>
+
+                    <button type="button" class="bet-zone bet-negro cartoon-box" id="bet-negro" data-color="negro">
+                        <span class="bet-title">NEGRO</span>
+                        <span class="bet-nums">2·4·6·9·11·13</span>
+                        <span class="bet-payout">x2 <i class="fa-solid fa-coins"></i></span>
+                        <div class="bet-chips" id="chips-negro"></div>
+                    </button>
+
+                    <button type="button" class="bet-zone bet-verde cartoon-box" id="bet-verde" data-color="verde">
+                        <span class="bet-title">VERDE</span>
+                        <span class="bet-nums">0 · 7 · RETO DE ORO</span>
+                        <span class="bet-payout">x7 <i class="fa-solid fa-coins"></i></span>
+                        <div class="bet-chips" id="chips-verde"></div>
+                    </button>
+                </div>
+
+                <div id="ruleta-particles" class="particle-layer"></div>
             </div>
         </div>
     </div>
@@ -362,7 +395,10 @@
             <h2 id="card-title">TÍTULO</h2>
             <i class="main-icon fa-solid fa-star" id="card-icon"></i>
             <p id="card-desc">Descripción</p>
-            <button class="cartoon-btn close-card-btn" id="btn-close-modal">CERRAR</button>
+            <div class="card-actions">
+                <button class="cartoon-btn bomba-ready-btn" id="btn-bomba-listo" style="display:none;"><i class="fa-solid fa-play"></i> LISTO</button>
+                <button class="cartoon-btn close-card-btn" id="btn-close-modal">CERRAR</button>
+            </div>
         </div>
         <div id="modal-particles" class="particle-layer"></div>
     </div>

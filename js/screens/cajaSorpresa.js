@@ -4,6 +4,7 @@ import { noteChallengeShown } from '../data/historial.js';
 import { burstParticles, clearLayer, celebrateGoldenCard, GOLD_PALETTE } from '../utils/effects.js';
 import { renderIndexRows } from '../utils/playerIndex.js';
 import { activeEffects, applyChallengeEffects, flashPendingEffects, subscribeEffects } from '../utils/efectos.js';
+import { setupBombaModal, cleanupBomba } from '../utils/bombaCard.js';
 
 // --- INICIO CONFIGURACIÓN DE AUDIO (CAJA SORPRESA) ---
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -355,7 +356,8 @@ function revealBox(b, cp) {
         icon: b.content.challenge.icon,
         iconColor: b.content.challenge.iconColor,
         cat: b.content.cat,
-        desc
+        desc,
+        challenge: b.content.challenge
     }, () => finishBox(b, false));
 }
 
@@ -510,6 +512,7 @@ function showCard(data, onClose) {
     const oldOnClick = btnClose.onclick;
 
     btnClose.onclick = () => {
+        cleanupBomba();
         document.getElementById('card-modal').style.display = 'none';
         clearLayer(document.getElementById('modal-particles'));
         btnClose.onclick = oldOnClick;
@@ -518,6 +521,7 @@ function showCard(data, onClose) {
         if (onClose) onClose();
     };
 
+    setupBombaModal(data.challenge);
     document.getElementById('card-modal').style.display = 'flex';
 
     if (data.cat === 'golden') {
