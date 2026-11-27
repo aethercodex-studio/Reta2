@@ -38,7 +38,9 @@ const COLORS = {
 // Monedas y apuestas
 const INITIAL_COINS = 100;
 const BET_AMOUNT = 10;
-const RESCUE_COINS = 50;
+const BANKRUPT_RECOVERY = 30;
+const COIN_MILESTONES = [200, 300, 400, 500];
+const GREEN_MULTIPLIER = 6;
 
 // Sistema de lanzamiento por arrastre (idéntico al original)
 const MIN_FLICK = 160;        // grados/s mínimos para que el giro cuente
@@ -147,6 +149,9 @@ let betIndex = 0;
 let bets = {};                // playerName -> 'rojo' | 'negro' | 'verde'
 let coins = {};               // playerName -> number
 let wins = {};                // playerName -> number
+let achievedMilestones = {};  // playerName -> Set<number>
+let inRecovery = {};          // playerName -> boolean (recuperándose de bancarrota)
+let recoveryLosses = {};      // playerName -> number (fallos seguidos en recuperación)
 let greenWinnersThisRound = [];
 let usedChallengeIds = new Set();
 
@@ -186,9 +191,15 @@ export function startRuleta() {
     usedChallengeIds = new Set();
     coins = {};
     wins = {};
+    achievedMilestones = {};
+    inRecovery = {};
+    recoveryLosses = {};
     GameState.players.forEach(p => {
         coins[p.name] = INITIAL_COINS;
         wins[p.name] = 0;
+        achievedMilestones[p.name] = new Set();
+        inRecovery[p.name] = false;
+        recoveryLosses[p.name] = 0;
     });
 
     bindRuletaEvents();
@@ -246,10 +257,10 @@ function startRound() {
     betIndex = 0;
     greenWinnersThisRound = [];
 
-    // Si algún jugador se quedó sin monedas, rescate automático para no bloquear la partida
+    // Seguridad por si algún jugador entrara en ronda con menos del mínimo de apuesta
     GameState.players.forEach(p => {
         if ((coins[p.name] || 0) < BET_AMOUNT) {
-            coins[p.name] = (coins[p.name] || 0) + RESCUE_COINS;
+            coins[p.name] = BANKRUPT_RECOVERY;
         }
     });
 
@@ -918,14 +929,46 @@ function finishSpin() {
         else losers.push(p);
     });
 
-    // Sumamos +1 en el marcador a quienes acertaron y repartimos monedas
+    // Sumamos +1 en el marcador a quienes acertaron, repartimos monedas y comprobamos marcas/bancarrota
+    const milestoneAwards = [];
+    const bankruptPlayers = [];
+    const roundGoldenNames = new Set(winColor === 'verde' ? winners.map(p => p.name) : []);
+
     winners.forEach(p => {
         wins[p.name] = (wins[p.name] || 0) + 1;
-        const multiplier = winColor === 'verde' ? 7 : 2;
+        const multiplier = winColor === 'verde' ? GREEN_MULTIPLIER : 2;
         coins[p.name] = (coins[p.name] || 0) + BET_AMOUNT * multiplier;
+
+        // Al ganar una apuesta sale del estado de recuperación por bancarrota
+        inRecovery[p.name] = false;
+        recoveryLosses[p.name] = 0;
+
+        // Marcas de 200, 300, 400 o 500 monedas (solo la primera vez que se alcanza cada una)
+        const reached = achievedMilestones[p.name] || (achievedMilestones[p.name] = new Set());
+        COIN_MILESTONES.forEach(mark => {
+            if (coins[p.name] >= mark && !reached.has(mark)) {
+                reached.add(mark);
+                milestoneAwards.push({ player: p, mark });
+                roundGoldenNames.add(p.name);
+            }
+        });
     });
 
-    greenWinnersThisRound = winColor === 'verde' ? winners.map(p => p.name) : [];
+    losers.forEach(p => {
+        let fellBankrupt = (coins[p.name] || 0) <= 0;
+        if (!fellBankrupt && inRecovery[p.name]) {
+            recoveryLosses[p.name] = (recoveryLosses[p.name] || 0) + 1;
+            if (recoveryLosses[p.name] >= 2) {
+                fellBankrupt = true;
+                coins[p.name] = 0;
+            }
+        }
+        if (fellBankrupt) {
+            bankruptPlayers.push(p);
+        }
+    });
+
+    greenWinnersThisRound = Array.from(roundGoldenNames);
     renderRuletaIndex();
     updateRuletaUI(slot);
 
@@ -938,13 +981,13 @@ function finishSpin() {
         const py = wr.top - lr.top + wr.height / 2;
         burstParticles(layer, {
             x: px, y: py,
-            count: winColor === 'verde' ? 60 : 35,
+            count: winColor === 'verde' || milestoneAwards.length ? 60 : 35,
             spread: 240,
-            colors: winColor === 'verde' ? ['#FFD700', '#17a34a', '#fff8d0'] : undefined
+            colors: winColor === 'verde' || milestoneAwards.length ? ['#FFD700', '#17a34a', '#fff8d0'] : undefined
         });
     }
 
-    const modalQueue = buildModalQueue(slot, winners, losers);
+    const modalQueue = buildModalQueue(slot, winners, losers, milestoneAwards, bankruptPlayers);
     setTimeout(() => {
         if (!isActive()) return;
         runModalQueue(modalQueue, () => {
@@ -962,7 +1005,7 @@ function joinNames(players) {
     return `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}`;
 }
 
-function buildModalQueue(slot, winners, losers) {
+function buildModalQueue(slot, winners, losers, milestoneAwards = [], bankruptPlayers = []) {
     const queue = [];
     const winColor = slot.color;
 
@@ -979,7 +1022,17 @@ function buildModalQueue(slot, winners, losers) {
         });
     }
 
-    // 2. Los que se equivocaron cogen carta respetando el % de mezcla:
+    // 2. Cartas doradas por llegar por primera vez a 200, 300, 400 o 500 monedas
+    milestoneAwards.forEach(({ player, mark }) => {
+        queue.push({
+            text: 'RETO DE ORO',
+            icon: 'fa-crown',
+            desc: `¡${player.name} ha llegado por primera vez a ${mark} monedas! Invéntate un reto y el resto de jugadores tendrán que cumplirlo.`,
+            cat: 'golden'
+        });
+    });
+
+    // 3. Los que se equivocaron cogen carta respetando el % de mezcla:
     //    - 1 jugador equivocado -> cualquier carta
     //    - +1 jugador equivocado -> retos de pareja (!exclusivoIndividual)
     if (losers.length === 1) {
@@ -1028,7 +1081,7 @@ function buildModalQueue(slot, winners, losers) {
                 challenge: ch
             });
         }
-    } else if (winColor !== 'verde') {
+    } else if (winColor !== 'verde' && milestoneAwards.length === 0) {
         // Todos acertaron Rojo o Negro -> todos se salvan
         queue.push({
             text: '¡TODOS SE SALVAN!',
@@ -1040,13 +1093,32 @@ function buildModalQueue(slot, winners, losers) {
         });
     }
 
+    // 4. Bancarrota: quien se quede a 0 (o falle 2 apuestas seguidas tras recuperarse)
+    bankruptPlayers.forEach(p => {
+        queue.push({
+            text: '¡BANCARROTA!',
+            icon: 'fa-skull-crossbones',
+            desc: `¡${p.name} ha caído en BANCARROTA! Todos los jugadores debéis prepararle el reto que queráis.\n\nRecuperas ${BANKRUPT_RECOVERY} monedas para volver a intentarlo (si fallas 2 apuestas seguidas volverás a caer).`,
+            cat: 'bomba',
+            onAfterClose: () => {
+                coins[p.name] = BANKRUPT_RECOVERY;
+                inRecovery[p.name] = true;
+                recoveryLosses[p.name] = 0;
+                renderRuletaIndex();
+            }
+        });
+    });
+
     return queue;
 }
 
 function runModalQueue(queue, done) {
     if (!queue.length) { done(); return; }
     const next = queue.shift();
-    showCard(next, () => runModalQueue(queue, done));
+    showCard(next, () => {
+        if (next.onAfterClose) next.onAfterClose();
+        runModalQueue(queue, done);
+    });
 }
 
 function showCard(data, onClose) {
@@ -1077,6 +1149,15 @@ function showCard(data, onClose) {
     if (data.cat === 'golden') {
         playPrizeSound();
         celebrateGoldenCard();
+    } else if (data.cat === 'bomba') {
+        const layer = document.getElementById('modal-particles');
+        clearLayer(layer);
+        burstParticles(layer, {
+            x: (layer.clientWidth || window.innerWidth) / 2,
+            y: (layer.clientHeight || window.innerHeight) / 2,
+            count: 55, spread: 340, duration: 1000, scale: 1.2,
+            colors: ['#ff3b3b', '#8f0000', '#ffb703', '#2b0b0b', '#ffffff']
+        });
     } else if (data.safeConfetti) {
         const layer = document.getElementById('modal-particles');
         clearLayer(layer);
