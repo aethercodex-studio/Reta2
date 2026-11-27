@@ -249,7 +249,7 @@ export const allChallenges = {
         {
             id: 'hot_16', text: 'PIEDRA, PAPEL O PRENDA', icon: 'fa-hand-back-fist',
             description: 'Piedra, papel o tijeras contra {playerName}. Al mejor de 3. El ganador elige qué prenda debe quitarse el perdedor',
-            exclusivoIndividual: 0, tiempo: 860
+            exclusivoIndividual: 0, tiempo: 1200
         },
         {
             id: 'hot_17', text: 'ESPOSADO DE PIES', icon: 'fa-shoe-prints',
@@ -299,7 +299,7 @@ export const allChallenges = {
         {
             id: 'hot_29', text: 'HACE CALOR', icon: 'fa-fire',
             description: 'Te toca quitarte una prenda de ropa',
-            exclusivoIndividual: 0, tiempo: 900
+            exclusivoIndividual: 0, tiempo: 1200
         },
         {
             id: 'hot_30', text: 'HACE MUCHA CALOR', icon: 'fa-temperature-high',
@@ -325,7 +325,7 @@ export const allChallenges = {
 		{
             id: 'hot_36', text: 'LA BOMBA HOT', icon: 'fa-solid fa-bomb',
             description: 'El clásico juego de la bomba, coged un objeto que represente la bomba, cuando le déis a "Listo", empezará a sonar una música, que se parará de forma aleatoria. Mientras tanto tenéis que pasaros la bomba entre vosotros, cuando se pare la música, la bomba explota, a quién le explote, se tiene que quitar UNA prenda de ropa',
-            exclusivoIndividual: 0, tiempo: 900
+            exclusivoIndividual: 0, tiempo: 1200
         },
 		{
             id: 'hot_37', text: 'NEGOCIACIÓN HOT', icon: 'fa-business-time',
