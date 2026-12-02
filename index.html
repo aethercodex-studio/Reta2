@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="./css/styles.css">
+    <link rel="stylesheet" href="./js/screens/monopoly/styles.css">
 </head>
 <body>
     <!-- PANTALLA 1: INICIO -->
@@ -79,6 +80,19 @@
                     <span class="pk-bins"><span></span><span></span><span></span><span></span></span>
                 </span>
                 PLINKO
+            </div>
+            <div class="game-card cartoon-box game-card-monopoly" id="btn-play-monopoly">
+                <span class="card-art art-monopoly">
+                    <span class="mp-card-iso">
+                        <span class="iso-bld iso-bar">
+                            <span class="iso-roof"></span>
+                            <span class="iso-front"><span class="iso-awning"></span><span class="iso-door"></span></span>
+                            <span class="iso-side"></span>
+                        </span>
+                    </span>
+                    <span class="mp-card-coin"><i class="fa-solid fa-coins"></i></span>
+                </span>
+                MONOPOLY RETA2
             </div>
         </div>
 
@@ -385,6 +399,66 @@
                         <button class="cartoon-btn" id="btn-caja-regen"><i class="fa-solid fa-arrows-rotate"></i> GENERAR CAJAS</button>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PANTALLA 8: MONOPOLY RETA2 -->
+    <div id="monopoly-screen" class="screen">
+        <div class="top-bar">
+            <button class="cartoon-btn" onclick="window.goToScreen('menu-screen')"><i class="fa-solid fa-house"></i></button>
+            <div class="mp-headline">
+                <h2><i class="fa-solid fa-city"></i> MONOPOLY RETA2</h2>
+            </div>
+            <button type="button" class="cartoon-btn mp-rules-btn" id="btn-monopoly-rules">
+                <i class="fa-solid fa-book"></i> REGLAS
+            </button>
+        </div>
+
+        <div class="mode-layout">
+            <div id="monopoly-index" class="side-index cartoon-box">
+                <h3><i class="fa-solid fa-coins"></i> Imperio</h3>
+                <div id="monopoly-index-list"></div>
+                <p class="index-note">Tope de 15 monedas. El sobrante va al Bote Central.</p>
+            </div>
+
+            <div class="monopoly-stage">
+                <div class="mp-viewport cartoon-box" id="monopoly-viewport">
+                    <canvas id="monopoly-3d-canvas"></canvas>
+                    <div id="monopoly-3d-overlay"></div>
+                    <button type="button" class="cartoon-btn mp-cam-btn" id="btn-monopoly-reset-cam" title="Centrar cámara">
+                        <i class="fa-solid fa-crosshairs"></i> Centrar
+                    </button>
+                    <span class="mp-orbit-hint"><i class="fa-solid fa-hand-pointer"></i> Arrastra para girar · Rueda para zoom</span>
+                </div>
+                <div class="mp-board" id="monopoly-board" style="display:none;"></div>
+                <div id="monopoly-particles" class="particle-layer"></div>
+            </div>
+
+            <aside class="mp-panel cartoon-box" id="monopoly-center">
+                <div class="mp-center-hud">
+                    <div id="mp-turn-label">Turno de: ...</div>
+                    <div class="mp-hud-stats">
+                        <span class="mp-pot-pill"><i class="fa-solid fa-sack-dollar"></i> Bote: <strong id="mp-pot-value">0</strong></span>
+                        <span class="mp-lot-pill" id="mp-lottery-timer"><i class="fa-solid fa-clock"></i> Lotería: 10:00</span>
+                    </div>
+                </div>
+                <div class="mp-center-body" id="mp-center-body"></div>
+            </aside>
+        </div>
+
+        <div id="monopoly-rules-modal">
+            <div class="mp-rules-panel cartoon-box">
+                <h3><i class="fa-solid fa-scroll"></i> REGLAS RÁPIDAS · MONOPOLY RETA2</h3>
+                <ul>
+                    <li><strong>Economía cerrada:</strong> Todos empiezan con <strong>8 monedas</strong> y el máximo de cartera es <strong>15</strong>. Todo lo que ganes por encima va al <strong>Bote Central</strong>.</li>
+                    <li><strong>Construir (Escudo III):</strong> En un solar vacío elige <em>Bar de Copas</em> (2🪙 · Beber), <em>Club de Striptease</em> (4🪙 · Hot) o <em>Bloque de Pisos Chungo</em> (5🪙 · Extremo) + 1 de 3 retos (Normal +0, Cabrón +1, Mortal +2).</li>
+                    <li><strong>Edificio rival:</strong> Puedes <strong>Sobornar</strong> (pagas al dueño Base + Nivel actual y no pierde escudo) o <strong>Cumplir el Reto</strong> (ganas +1🪙, el dueño +1🪙 del banco y el edificio pierde 1 nivel; si llega a 0 se derrumba).</li>
+                    <li><strong>Reparar y reforzar (I–V):</strong> En tu edificio, en <em>Salida</em> (+1 nivel) o en la <em>Tienda</em>: reparar hasta nivel III cuesta 1🪙/nivel; reforzar a IV o V cuesta 2🪙/nivel y te deja cambiar el reto del edificio.</li>
+                    <li><strong>Esquinas y eventos:</strong> <em>Salida</em> (+3🪙 + mejora +1), <em>Tienda</em> (mejora hasta V), <em>Calabozo</em> (fianza 2🪙 o beber 1 chupito / 2 tragos), <em>Terremoto</em> (-1 nivel a 2 edificios al azar), <em>Redada</em> (cárcel directa) y <em>Eventos Urbanos</em> (incluye ganar el Bote Central).</li>
+                    <li><strong>Carta Dorada (Lotería):</strong> Cada 10 minutos una casilla con dueño brilla en oro. Caer ahí permite apostar 1🪙 y jugar un Piedra, Papel o Tijera en persona contra el dueño por la <strong>Carta Dorada</strong>.</li>
+                </ul>
+                <button type="button" class="cartoon-btn" id="btn-close-monopoly-rules">¡ENTENDIDO!</button>
             </div>
         </div>
     </div>

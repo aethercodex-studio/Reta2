@@ -1,0 +1,369 @@
+/* ================= MONOPOLY RETA2 (3D ISOMÉTRICO + PANTALLA COMPLETA) ================= */
+
+/* Sin max-width restrictivo: aprovecha todo el ancho de la pantalla sin márgenes vacíos */
+#monopoly-screen {
+    max-width: none;
+    width: 100%;
+    padding: 8px 14px 12px;
+}
+#monopoly-screen .top-bar {
+    align-items: center; gap: 12px; padding-bottom: 8px; justify-content: space-between;
+}
+#monopoly-screen .mode-layout {
+    gap: 14px;
+    align-items: stretch;
+}
+#monopoly-index {
+    width: clamp(148px, 14.5vw, 215px);
+}
+.mp-headline { flex: 1; min-width: 0; text-align: center; }
+.mp-headline h2 { margin: 0; font-size: clamp(1rem, 2.2vw, 1.4rem); letter-spacing: 0.5px; }
+.mp-rules-btn {
+    background-color: #4D96FF; color: #fff; font-size: 0.88rem;
+    padding: 8px 14px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
+}
+
+/* Marcador lateral reutilizando .side-index */
+.mp-index-badge { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.08em 0.42em; }
+.mp-idx-coins { display: inline-flex; align-items: center; gap: 0.2em; color: #7a5200; }
+.mp-idx-coins i { color: #d49b00; }
+.mp-idx-props {
+    display: inline-flex; align-items: center; gap: 0.2em;
+    border-left: 2px solid rgba(0,0,0,0.2); padding-left: 0.35em; color: #333;
+}
+.mp-jail-mini { color: #b81c1c; font-size: 0.85em; }
+
+/* Escenario 3D central (ocupa todo el ancho libre entre marcador y panel de control) */
+.monopoly-stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    align-items: stretch;
+    justify-content: stretch;
+}
+
+.mp-viewport {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    min-height: 360px;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 42%, #ffffff 0%, #eef2f7 68%, #dfe6ef 100%);
+    cursor: grab;
+    touch-action: none;
+}
+.mp-viewport:active { cursor: grabbing; }
+
+#monopoly-3d-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+#monopoly-3d-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.mp-cam-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 12;
+    font-size: 0.78rem;
+    padding: 6px 11px;
+    border-width: 3px;
+    box-shadow: 3px 3px 0 #000;
+    background: #fff;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.mp-orbit-hint {
+    position: absolute;
+    left: 12px;
+    bottom: 10px;
+    z-index: 10;
+    pointer-events: none;
+    font-size: 0.72rem;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.88);
+    border: 2px solid #000;
+    opacity: 0.85;
+}
+
+/* Etiquetas proyectadas en 3D sobre cada edificio (Escudo romano + Dueño + Lotería) */
+.mp3d-tag {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    z-index: 8;
+}
+.mp3d-owner {
+    font-size: 0.62rem;
+    line-height: 1.1;
+    color: #fff;
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 2px solid #000;
+    text-shadow: 1px 1px 0 #000;
+    box-shadow: 2px 2px 0 rgba(0,0,0,0.45);
+    max-width: 90px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.mp3d-lot {
+    font-size: 0.62rem;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #fffbe0, #ffd700);
+    color: var(--gold-ink);
+    border: 2px solid var(--gold-dark);
+    box-shadow: 2px 2px 0 var(--gold-dark);
+    white-space: nowrap;
+}
+
+/* Panel derecho de acciones y turno */
+.mp-panel {
+    width: clamp(275px, 24vw, 370px);
+    flex-shrink: 0;
+    background: #fffdf7;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-height: 0;
+}
+
+.mp-center-hud {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    background: #f2efe4;
+    border-bottom: 3px solid var(--border-color);
+    font-size: clamp(0.8rem, 1.15vw, 0.96rem);
+}
+.mp-player-pill {
+    display: inline-block; padding: 1px 8px; border-radius: 999px;
+    border: 2px solid #000; color: #fff; text-shadow: 1px 1px 0 #000;
+}
+.mp-turn-coins { margin-left: 4px; color: #7a5200; }
+.mp-turn-coins i { color: #d49b00; }
+.mp-hud-stats { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mp-pot-pill, .mp-lot-pill {
+    padding: 2px 8px; border-radius: 999px; border: 2px solid #000;
+    background: #fff; font-size: 0.85em;
+}
+.mp-pot-pill i { color: #d49b00; }
+.mp-lot-pill.active {
+    background: linear-gradient(135deg, #fffbe0, #ffd700);
+    color: var(--gold-ink); border-color: var(--gold-dark);
+}
+
+.mp-center-body {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 14px;
+    display: flex; align-items: center; justify-content: center;
+}
+
+.mp-action-card {
+    width: 100%;
+    display: flex; flex-direction: column; align-items: center; text-align: center;
+    gap: 12px;
+}
+.mp-action-card h3 { margin: 0; font-size: clamp(1.05rem, 1.6vw, 1.35rem); }
+.mp-action-card p  { margin: 0; font-size: clamp(0.82rem, 1.1vw, 0.95rem); line-height: 1.35; }
+.mp-msg-desc { white-space: pre-line; }
+.mp-muted { opacity: 0.72; font-size: 0.85rem; }
+
+.mp-action-icon {
+    width: 58px; height: 58px; border-radius: 50%; border: 3px solid #000;
+    background: #87CEFA; display: flex; align-items: center; justify-content: center;
+    font-size: 1.8rem; box-shadow: 3px 3px 0 #000;
+}
+.mp-action-icon.gold { background: linear-gradient(135deg, #fffbe0, #ffd700); color: var(--gold-ink); }
+.mp-tone-bad .mp-action-icon { background: #ff6b6b; color: #fff; }
+.mp-tone-good .mp-action-icon { background: #5be37e; color: #063d14; }
+.mp-tone-gold .mp-action-icon { background: linear-gradient(135deg, #fffbe0, #ffd700); color: var(--gold-ink); }
+
+.mp-dice-box {
+    width: 92px; height: 92px; border-radius: 22px; border: 4px solid #000;
+    background: linear-gradient(145deg, #fff8d0, #ffd700);
+    box-shadow: 5px 5px 0 #000; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 3.6rem; color: #1a1a1a;
+    transition: transform 0.12s ease;
+}
+.mp-dice-box:hover { transform: scale(1.06) rotate(-4deg); }
+.mp-dice-box.rolling { animation: mpDiceSpin 0.28s linear infinite; }
+@keyframes mpDiceSpin {
+    0%   { transform: rotate(0deg) scale(1.08); }
+    50%  { transform: rotate(180deg) scale(0.94); }
+    100% { transform: rotate(360deg) scale(1.08); }
+}
+
+.mp-btn-row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; width: 100%; }
+.mp-btn-primary { background: #4ECDC4; color: #000; }
+.mp-btn-gold    { background: #FFD700; color: #000; }
+.mp-btn-danger  { background: #FF6B6B; color: #fff; }
+.mp-btn-neutral { background: #e8e8ee; color: #000; font-size: 0.92rem; padding: 8px 15px; }
+.mp-btn-sm      { font-size: 0.8rem; padding: 6px 10px; border-width: 3px; box-shadow: 2px 2px 0 #000; }
+.cartoon-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+/* Escudo obligatorio I - V (usado tanto en 3D overlay como en fallback 2D) */
+.mp-shield {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 24px; height: 24px; padding: 0 6px;
+    border: 2.5px solid #000;
+    border-radius: 5px 5px 12px 12px;
+    box-shadow: 2px 2px 0 #000;
+    font-size: 0.72rem; line-height: 1; color: #fff;
+    text-shadow: 1px 1px 0 #000;
+}
+.mp-shield.lv-1 { background: #e01b24; }
+.mp-shield.lv-2 { background: #ff7a00; }
+.mp-shield.lv-3 { background: #4D96FF; }
+.mp-shield.lv-4 { background: #7b2ff7; }
+.mp-shield.lv-5 { background: linear-gradient(135deg, #fffbe0, #ffd700 55%, #b8860b); color: var(--gold-ink); text-shadow: none; }
+
+/* Selector de 3 edificios */
+.mp-build-grid { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.mp-build-opt {
+    display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 8px;
+    padding: 8px 10px; cursor: pointer; text-align: left;
+}
+.mp-build-opt:disabled { opacity: 0.45; cursor: not-allowed; }
+.mp-build-opt.mp-cat-beber   { background: #fff7cc; }
+.mp-build-opt.mp-cat-hot     { background: #ffdcd1; }
+.mp-build-opt.mp-cat-extremo { background: #dfe3eb; }
+.mp-build-name { font-size: 0.85rem; line-height: 1.1; }
+.mp-build-cat  { font-size: 0.7rem; opacity: 0.8; display: none; }
+.mp-build-cost { font-size: 0.78rem; background: #fff; padding: 2px 7px; border-radius: 999px; border: 2px solid #000; }
+
+/* Selector de 3 retos */
+.mp-chal-list, .mp-upgrade-list {
+    width: 100%; display: flex; flex-direction: column; gap: 8px;
+    max-height: 300px; overflow-y: auto; padding: 2px;
+}
+.mp-chal-opt {
+    padding: 8px 10px; text-align: left; cursor: pointer;
+    display: flex; flex-direction: column; gap: 3px;
+}
+.mp-chal-opt:disabled { opacity: 0.45; cursor: not-allowed; }
+.mp-chal-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.mp-diff-badge { font-size: 0.7rem; padding: 1px 7px; border-radius: 999px; border: 2px solid #000; }
+.mp-diff-badge.diff-1 { background: #87CEFA; }
+.mp-diff-badge.diff-2 { background: #FFE66D; }
+.mp-diff-badge.diff-3 { background: #FF4500; color: #fff; }
+.mp-chal-total { font-size: 0.76rem; color: #7a5200; }
+.mp-chal-title { font-size: 0.86rem; }
+.mp-chal-desc  { font-size: 0.74rem; opacity: 0.85; line-height: 1.25; }
+
+.mp-upgrade-row, .mp-shop-item {
+    display: flex; flex-direction: column; gap: 5px; padding: 7px 9px;
+    background: #fff; border: 2.5px solid #000; border-radius: 10px; text-align: left;
+    font-size: 0.8rem;
+}
+.mp-upgrade-row { flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; }
+.mp-shop-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Edificios 3D CSS para la tarjeta del menú y previews */
+.iso-bld { position: relative; width: 32px; height: 28px; transform: rotate(-4deg) scale(0.95); }
+.iso-front {
+    position: absolute; left: 2px; bottom: 0; width: 20px; height: 18px;
+    border: 2px solid #000; display: flex; flex-wrap: wrap; gap: 2px;
+    padding: 2px; align-items: flex-end; justify-content: center;
+}
+.iso-side {
+    position: absolute; right: 1px; bottom: 2px; width: 9px; height: 18px;
+    border: 2px solid #000; border-left: none;
+    transform: skewY(-28deg); transform-origin: left bottom;
+}
+.iso-roof {
+    position: absolute; left: 6px; top: 1px; width: 21px; height: 10px;
+    border: 2px solid #000; transform: skewX(-34deg);
+    display: flex; align-items: center; justify-content: center;
+}
+.iso-sign { font-size: 0.5rem; transform: skewX(34deg); color: #000; }
+.iso-bar .iso-front { background: #ffc93c; }
+.iso-bar .iso-side  { background: #d49b00; }
+.iso-bar .iso-roof  { background: #ffe66d; }
+.iso-bar .iso-awning {
+    position: absolute; top: 0; left: -1px; right: -1px; height: 5px;
+    background: repeating-linear-gradient(90deg, #d62828 0 4px, #fff 4px 8px);
+    border-bottom: 1.5px solid #000;
+}
+.iso-bar .iso-door { width: 7px; height: 9px; background: #6b3e1b; border: 1.5px solid #000; }
+.iso-striptease .iso-front { background: #e01b6c; }
+.iso-striptease .iso-side  { background: #9c0d49; }
+.iso-striptease .iso-roof  { background: #ff5ca8; }
+.iso-striptease .iso-sign  { color: #fff; }
+.iso-striptease .iso-marquee { font-size: 0.42rem; background: #ffd700; color: #000; padding: 0 3px; border: 1px solid #000; line-height: 1.1; }
+.iso-striptease .iso-door { width: 7px; height: 7px; background: #222; border: 1.5px solid #ffd700; }
+.iso-bloque { height: 32px; }
+.iso-bloque .iso-front { height: 23px; background: #3b4252; align-content: flex-start; padding-top: 3px; }
+.iso-bloque .iso-side  { height: 23px; background: #242933; }
+.iso-bloque .iso-roof  { background: #5a6378; top: 0; }
+.iso-bloque .iso-win { width: 5px; height: 4px; background: #ffe66d; border: 1px solid #000; }
+.iso-bloque .iso-win.off { background: #1e222a; }
+.iso-bloque .iso-antenna { width: 2px; height: 7px; background: #000; transform: skewX(34deg) translateY(-5px); }
+.mp-preview-iso { display: flex; align-items: center; justify-content: center; height: 36px; }
+.mp-preview-png { width: 36px; height: 36px; object-fit: contain; }
+
+/* Fallback 2D si no hubiera acceso al CDN de Three.js */
+.mp-board {
+    width: min(100%, 82vh, 860px); height: min(100%, 82vh, 860px); aspect-ratio: 1;
+    display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(7, minmax(0, 1fr));
+    gap: 8px; padding: 10px; background: #7c3614; border: 5px solid #000; border-radius: 18px;
+}
+.mp-tile {
+    position: relative; background: #fff; border: 3px solid #000; border-radius: 10px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3px; text-align: center;
+}
+.mp-tile-num { position: absolute; top: 2px; left: 3px; font-size: 0.6rem; }
+.mp-tile-name { font-size: 0.62rem; }
+.mp-tokens-wrap { position: absolute; bottom: 2px; left: 2px; display: flex; gap: 2px; }
+.mp-token { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #000; color: #fff; font-size: 0.65rem; display: flex; align-items: center; justify-content: center; }
+
+/* Modal de reglas rápidas */
+#monopoly-rules-modal {
+    display: none; position: fixed; inset: 0; z-index: 110;
+    background: rgba(0,0,0,0.8); align-items: center; justify-content: center; padding: 16px;
+}
+.mp-rules-panel {
+    width: min(620px, 95vw); max-height: 86vh; overflow-y: auto;
+    padding: 20px 22px; text-align: left; display: flex; flex-direction: column; gap: 10px;
+}
+.mp-rules-panel h3 { margin: 0; text-align: center; font-size: 1.35rem; }
+.mp-rules-panel ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 7px; font-size: 0.88rem; line-height: 1.4; }
+.mp-rules-panel .cartoon-btn { align-self: center; margin-top: 6px; }
+
+/* Tarjeta del menú principal */
+.game-card-monopoly { background-color: #2ecc71; }
+.art-monopoly { gap: 4px; }
+.art-monopoly .mp-card-iso { transform: scale(1.45) rotate(-5deg); animation: artDice 2.8s ease-in-out infinite; }
+.art-monopoly .mp-card-coin {
+    position: absolute; right: 12px; top: 8px;
+    width: 24px; height: 24px; border-radius: 50%;
+    background: #FFD700; border: 3px solid #000; color: #3b2600;
+    display: flex; align-items: center; justify-content: center; font-size: 12px;
+    box-shadow: 2px 2px 0 rgba(0,0,0,0.45);
+}
+
+/* Responsive para pantallas estrechas o en vertical */
+@media (max-width: 980px) {
+    #monopoly-screen .mode-layout { flex-direction: column; }
+    #monopoly-index { width: 100%; align-self: stretch; }
+    .mp-panel { width: 100%; max-height: 42vh; }
+    .mp-viewport { min-height: 260px; }
+}

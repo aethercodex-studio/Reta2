@@ -3,6 +3,7 @@ import { startRuleta } from './ruleta.js';
 import { startMaquinita } from './maquinita.js';
 import { startPlinko } from './plinko.js';
 import { startCajaSorpresa } from './cajaSorpresa.js';
+import { startMonopoly } from './monopoly/index.js';
 import { GameState } from '../main.js';
 
 export function initSelectorEvent() {
@@ -34,5 +35,13 @@ export function initSelectorEvent() {
             return;
         }
         startPlinko();
+    });
+
+    document.getElementById('btn-play-monopoly').addEventListener('click', () => {
+        if (GameState.players.length < 2) {
+            alert('Se necesitan al menos 2 jugadores para este modo de juego');
+            return;
+        }
+        startMonopoly();
     });
 }
