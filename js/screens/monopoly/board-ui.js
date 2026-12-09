@@ -8,21 +8,21 @@ import {
     ownedBuiltTiles,
     upgradeCost
 } from './state.js';
-import { renderBuildingHtml, renderBuildingPreview } from './buildings.js';
-import { syncBoard3D } from './board-3d.js';
+import { renderBuildingHtml } from './buildings.js';
+import { getBuildingThumbnail, setDieClickHandler, syncBoard3D } from './board-3d.js';
+import { CATEGORY_STYLE, tonePlayerColor } from './palette.js';
 import { renderIndexRows } from '../../utils/playerIndex.js';
 import { activeEffects } from '../../utils/efectos.js';
 
 let use3DMode = true;
 export function set3DMode(enabled) { use3DMode = !!enabled; }
+export function is3DMode() { return use3DMode; }
 
-/** Coordenadas (fila, columna) en la rejilla 7x7 para el fallback 2D. */
-function tileGridPos(index) {
-    if (index <= 6) return { row: 1, col: index + 1 };
-    if (index <= 12) return { row: index - 5, col: 7 };
-    if (index <= 18) return { row: 7, col: 7 - (index - 12) };
-    return { row: 7 - (index - 18), col: 1 };
-}
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const coins = n => `<span class="mp-amt">${n}<i class="fa-solid fa-coins"></i></span>`;
+const dot = color => `<span class="mp-dot" style="background:${tonePlayerColor(color)}"></span>`;
+
+// ================= MARCADOR, TURNO Y ESTADÍSTICAS =================
 
 export function renderMonopolyIndex(state) {
     const list = document.getElementById('monopoly-index-list');
@@ -32,17 +32,428 @@ export function renderMonopolyIndex(state) {
     renderIndexRows(list, state.players.map(p => {
         const props = ownedBuiltTiles(state, p.name).length;
         const jailTag = p.jailed ? ' <i class="fa-solid fa-handcuffs mp-jail-mini" title="En El Calabozo"></i>' : '';
+        const pct = Math.round((p.coins / MAX_COINS) * 100);
         return {
-            name: `${p.name}${jailTag}`,
-            color: p.color,
-            badge: `<span class="mp-idx-coins"><i class="fa-solid fa-coins"></i>${p.coins}/${MAX_COINS}</span>` +
-                   `<span class="mp-idx-props" title="Edificios"><i class="fa-solid fa-building"></i>${props}</span>`,
+            name: `${esc(p.name)}${jailTag}`,
+            color: tonePlayerColor(p.color),
+            badge:
+                `<span class="mp-idx-coins" title="${p.coins} de ${MAX_COINS} monedas"><i class="fa-solid fa-coins"></i>${p.coins}</span>` +
+                `<span class="mp-idx-props" title="Edificios"><i class="fa-solid fa-building"></i>${props}</span>` +
+                `<span class="mp-meter" aria-hidden="true"><span style="width:${pct}%"></span></span>`,
             badgeClass: 'mp-index-badge',
             active: !!cp && cp.name === p.name,
             highlight: state.goldenWinners.includes(p.name),
             effects: activeEffects(p.name)
         };
     }));
+}
+
+export function updateCenterHeader(state) {
+    const cp = state.players[state.currentPlayerIdx];
+    const turnEl = document.getElementById('mp-turn-label');
+    const potEl = document.getElementById('mp-pot-value');
+    const lotEl = document.getElementById('mp-lottery-timer');
+
+    if (turnEl && cp) {
+        const html =
+            `<span class="mp-turn-kicker">Turno</span>${dot(cp.color)}` +
+            `<strong class="mp-turn-name">${esc(cp.name)}</strong>` +
+            `<span class="mp-turn-coins"><i class="fa-solid fa-coins"></i>${cp.coins}<small>/${MAX_COINS}</small></span>`;
+        if (turnEl.innerHTML !== html) turnEl.innerHTML = html;
+    }
+    if (potEl) potEl.textContent = String(state.pot);
+
+    if (lotEl) {
+        let html;
+        if (state.goldenTile !== null) {
+            const gt = state.tiles[state.goldenTile];
+            html = `<i class="fa-solid fa-crown"></i><span class="mp-stat-label">Lotería</span><strong>${esc(gt.name)}</strong>`;
+            lotEl.classList.add('is-active');
+        } else {
+            const rem = Math.max(0, Math.ceil((state.nextLotteryAt - Date.now()) / 1000));
+            const m = Math.floor(rem / 60);
+            const s = rem % 60;
+            html = `<i class="fa-solid fa-crown"></i><span class="mp-stat-label">Lotería en</span><strong>${m}:${String(s).padStart(2, '0')}</strong>`;
+            lotEl.classList.remove('is-active');
+        }
+        if (lotEl.innerHTML !== html) lotEl.innerHTML = html;
+    }
+}
+
+// ================= CONTENEDOR CENTRAL =================
+
+/** mode: 'card' (tarjeta sobre la plaza) o 'prompt' (aviso pequeño bajo la bola). */
+export function setCenterHtml(html, mode = 'card') {
+    const body = document.getElementById('mp-center-body');
+    if (!body) return;
+    if (mode !== 'prompt') setDieClickHandler(null);
+    body.className = `mp-center-body is-${mode}`;
+    body.innerHTML = html;
+    // Reinicia la animación de entrada
+    const el = body.firstElementChild;
+    if (el) {
+        el.classList.remove('mp-enter');
+        void el.offsetWidth;
+        el.classList.add('mp-enter');
+    }
+}
+
+function card({ tone = 'info', icon = null, kicker = '', title, text = '', body = '', actions = '', wide = false }) {
+    return `
+        <div class="mp-card mp-ui mp-tone-${tone}${wide ? ' mp-card-wide' : ''}">
+            <div class="mp-card-head">
+                ${icon ? `<span class="mp-card-icon"><i class="fa-solid ${icon}"></i></span>` : ''}
+                <div class="mp-card-heading">
+                    ${kicker ? `<span class="mp-kicker">${kicker}</span>` : ''}
+                    <h3 class="mp-card-title">${title}</h3>
+                </div>
+            </div>
+            ${text ? `<p class="mp-card-text">${text}</p>` : ''}
+            ${body}
+            ${actions ? `<div class="mp-actions">${actions}</div>` : ''}
+        </div>
+    `;
+}
+
+function btn(id, label, variant = 'primary', { icon = null, disabled = false, data = '' } = {}) {
+    return `<button type="button" class="mp-btn mp-btn-${variant}"${id ? ` id="${id}"` : ''}${data}${disabled ? ' disabled' : ''}>` +
+        `${icon ? `<i class="fa-solid ${icon}"></i>` : ''}<span>${label}</span></button>`;
+}
+
+function on(id, fn) {
+    const el = document.getElementById(id);
+    if (el && !el.disabled) el.onclick = fn;
+}
+
+// ================= TIRADA =================
+
+export function renderRollPanel(player, onRoll) {
+    const fallbackDice = use3DMode ? '' : `
+        <div class="mp-dice-box" id="mp-dice-box" title="Haz clic para tirar">
+            <i class="fa-solid fa-dice-five" id="mp-dice-icon"></i>
+        </div>`;
+
+    setCenterHtml(`
+        <div class="mp-prompt mp-ui">
+            ${fallbackDice}
+            <div class="mp-prompt-who">${dot(player.color)}<strong>${esc(player.name)}</strong></div>
+            <button type="button" class="mp-btn mp-btn-primary mp-btn-roll" id="mp-btn-roll"
+                title="${use3DMode ? 'También puedes tocar la bola de cristal' : 'Tirar el dado'}">
+                <i class="fa-solid fa-dice"></i><span>Tirar dado</span><kbd>Espacio</kbd>
+            </button>
+        </div>
+    `, 'prompt');
+
+    const button = document.getElementById('mp-btn-roll');
+    const box = document.getElementById('mp-dice-box');
+    let fired = false;
+    const trigger = () => {
+        if (fired) return;
+        fired = true;
+        button.disabled = true;
+        if (box) box.style.pointerEvents = 'none';
+        setDieClickHandler(null);
+        document.getElementById('mp-center-body')?.classList.add('is-rolling');
+        onRoll();
+    };
+    button.onclick = trigger;
+    if (box) box.onclick = trigger;
+    if (use3DMode) setDieClickHandler(trigger);
+}
+
+export function renderRollResult(player, value) {
+    setCenterHtml(`
+        <div class="mp-roll-result mp-ui">
+            <span class="mp-roll-num">${value}</span>
+            <span class="mp-roll-text">${dot(player.color)}<strong>${esc(player.name)}</strong> avanza ${value} casilla${value > 1 ? 's' : ''}</span>
+        </div>
+    `, 'prompt');
+}
+
+// ================= PANELES DE ACCIÓN =================
+
+export function renderJailTurnPanel(player, onPayBail, onDrinkBail) {
+    const canPay = player.coins >= JAIL_BAIL;
+    setCenterHtml(card({
+        tone: 'bad',
+        icon: 'fa-handcuffs',
+        kicker: 'El Calabozo',
+        title: `${esc(player.name)} está entre rejas`,
+        text: 'Para salir y tirar este turno, elige cómo pagar la fianza.',
+        actions:
+            btn('mp-jail-pay', `Pagar fianza · ${coins(JAIL_BAIL)}`, 'gold', { icon: 'fa-coins', disabled: !canPay }) +
+            btn('mp-jail-drink', 'Beber 1 chupito o 2 tragos', 'secondary', { icon: 'fa-beer-mug-empty' })
+    }));
+    on('mp-jail-pay', onPayBail);
+    on('mp-jail-drink', onDrinkBail);
+}
+
+export function renderStartUpgradePanel(player, ownedUpgradables, gained, toPot, onUpgradeOne, onSkip) {
+    const rows = ownedUpgradables.map(t => {
+        const nextLv = t.building.level + 1;
+        const cost = nextLv <= 3 ? 1 : 2;
+        const def = BUILDINGS[t.building.type];
+        return `
+            <div class="mp-row">
+                <div class="mp-row-main">
+                    <strong>${esc(t.name)}</strong>
+                    <span class="mp-row-sub">${def.name} · Escudo ${ROMAN_LEVELS[t.building.level]} → ${ROMAN_LEVELS[nextLv]}</span>
+                </div>
+                ${btn(null, `+1 · ${coins(cost)}`, 'gold', { disabled: player.coins < cost, data: ` data-tile="${t.index}"` })}
+            </div>
+        `;
+    }).join('');
+
+    const potMsg = toPot > 0 ? ` (+${toPot} al Bote Central)` : '';
+    setCenterHtml(card({
+        tone: 'good',
+        icon: 'fa-flag-checkered',
+        kicker: 'Salida · día de cobro',
+        title: `+${gained} monedas para ${esc(player.name)}`,
+        text: `Cobras${potMsg}. ¿Reparas o mejoras uno de tus edificios un nivel?`,
+        body: `<div class="mp-list">${rows || '<p class="mp-muted">No tienes edificios mejorables.</p>'}</div>`,
+        actions: btn('mp-start-skip', 'Continuar', 'secondary')
+    }));
+
+    document.querySelectorAll('#mp-center-body button[data-tile]').forEach(b => {
+        if (!b.disabled) b.onclick = () => onUpgradeOne(Number(b.dataset.tile));
+    });
+    on('mp-start-skip', onSkip);
+}
+
+function upgradeButtons(tileIndex, lv, playerCoins) {
+    const out = [];
+    for (let target = lv + 1; target <= 5; target++) {
+        const cost = upgradeCost(lv, target);
+        const kind = target <= 3 ? 'Reparar' : 'Reforzar';
+        out.push(btn(null, `${kind} a ${ROMAN_LEVELS[target]} · ${coins(cost)}`, target >= 4 ? 'gold' : 'primary', {
+            disabled: playerCoins < cost,
+            data: `${tileIndex !== null ? ` data-tile="${tileIndex}"` : ''} data-target="${target}"`
+        }));
+    }
+    return out.join('');
+}
+
+export function renderShopPanel(player, ownedUpgradables, onSelectUpgrade, onDone) {
+    const items = ownedUpgradables.map(t => {
+        const b = t.building;
+        const def = BUILDINGS[b.type];
+        return `
+            <div class="mp-row mp-row-stack">
+                <div class="mp-row-main">
+                    <strong>${esc(t.name)}</strong>
+                    <span class="mp-row-sub">${def.name} · Escudo ${ROMAN_LEVELS[b.level]}</span>
+                </div>
+                <div class="mp-row-btns">${upgradeButtons(t.index, b.level, player.coins)}</div>
+            </div>
+        `;
+    }).join('');
+
+    setCenterHtml(card({
+        tone: 'info',
+        icon: 'fa-wrench',
+        kicker: 'Tienda de reparación',
+        title: 'Obras y refuerzos',
+        text: `Tienes ${coins(player.coins)}. Reparar hasta III cuesta 1 por nivel; reforzar a IV y V, 2 por nivel.`,
+        body: `<div class="mp-list">${items || '<p class="mp-muted">No tienes edificios que puedan subir de nivel.</p>'}</div>`,
+        actions: btn('mp-shop-done', 'Salir de la tienda', 'secondary')
+    }));
+
+    document.querySelectorAll('#mp-center-body button[data-target]').forEach(b => {
+        if (!b.disabled) b.onclick = () => onSelectUpgrade(Number(b.dataset.tile), Number(b.dataset.target));
+    });
+    on('mp-shop-done', onDone);
+}
+
+function buildingThumb(def) {
+    const src = use3DMode ? getBuildingThumbnail(def.id) : null;
+    return src
+        ? `<img class="mp-thumb-img" src="${src}" alt="">`
+        : `<i class="fa-solid ${def.icon}"></i>`;
+}
+
+export function renderChooseBuildingPanel(tile, player, onPickBuilding, onSkip) {
+    const options = Object.values(BUILDINGS).map(def => {
+        const cat = CATEGORY_STYLE[def.category];
+        const canAfford = player.coins >= def.baseCost;
+        return `
+            <button type="button" class="mp-option mp-option-build" data-btype="${def.id}" ${canAfford ? '' : 'disabled'}>
+                <span class="mp-thumb">${buildingThumb(def)}</span>
+                <span class="mp-option-main">
+                    <span class="mp-option-title">${def.name}</span>
+                    <span class="mp-cat" style="--cat:${cat.base}">Retos ${cat.label}</span>
+                </span>
+                <span class="mp-option-cost">desde ${coins(def.baseCost)}</span>
+            </button>
+        `;
+    }).join('');
+
+    setCenterHtml(card({
+        icon: 'fa-location-dot',
+        kicker: `Solar libre · Nº ${tile.index}`,
+        title: esc(tile.name),
+        text: `¿Qué construyes? Nace con Escudo III. Tienes ${coins(player.coins)}.`,
+        body: `<div class="mp-options">${options}</div>`,
+        actions: btn('mp-build-skip', 'No construir', 'ghost')
+    }));
+
+    document.querySelectorAll('.mp-option-build').forEach(b => {
+        if (!b.disabled) b.onclick = () => onPickBuilding(b.dataset.btype);
+    });
+    on('mp-build-skip', onSkip);
+}
+
+function challengeOption(opt, idx, { cost = null, disabled = false, note = '' } = {}) {
+    return `
+        <button type="button" class="mp-option mp-option-chal" data-idx="${idx}" ${disabled ? 'disabled' : ''}>
+            <span class="mp-option-top">
+                <span class="mp-diff ${opt.badgeClass}">${opt.diffLabel}</span>
+                <span class="mp-option-cost">${cost !== null ? `Total ${coins(cost)}` : note}</span>
+            </span>
+            <span class="mp-option-title"><i class="fa-solid ${opt.challenge.icon}"></i>${esc(opt.challenge.text)}</span>
+            <span class="mp-option-desc">${esc(opt.challenge.description)}</span>
+        </button>
+    `;
+}
+
+export function renderChooseChallengePanel(tile, player, buildingType, options, onPickChallenge, onBack, onSkip) {
+    const def = BUILDINGS[buildingType];
+    const list = options.map((opt, idx) => {
+        const total = def.baseCost + opt.extraCost;
+        return challengeOption(opt, idx, { cost: total, disabled: player.coins < total });
+    }).join('');
+
+    setCenterHtml(card({
+        icon: def.icon,
+        kicker: `${def.name} · ${esc(tile.name)}`,
+        title: 'Elige el reto del local',
+        text: `Coste = edificio (${def.baseCost}) + dificultad. Tienes ${coins(player.coins)}.`,
+        body: `<div class="mp-options">${list}</div>`,
+        actions: btn('mp-chal-back', 'Otro edificio', 'secondary', { icon: 'fa-arrow-left' }) + btn('mp-chal-skip', 'No construir', 'ghost'),
+        wide: true
+    }));
+
+    document.querySelectorAll('.mp-option-chal').forEach(b => {
+        if (!b.disabled) b.onclick = () => onPickChallenge(options[Number(b.dataset.idx)]);
+    });
+    on('mp-chal-back', onBack);
+    on('mp-chal-skip', onSkip);
+}
+
+export function renderSwapChallengePanel(tile, options, onPick, onKeep) {
+    const list = options.map((opt, idx) => challengeOption(opt, idx, { note: 'Gratis' })).join('');
+
+    setCenterHtml(card({
+        tone: 'gold',
+        icon: 'fa-shield-halved',
+        kicker: 'Refuerzo completado',
+        title: `${esc(tile.name)} sube a Escudo ${ROMAN_LEVELS[tile.building.level]}`,
+        text: '¿Quieres cambiar el reto del local?',
+        body: `<div class="mp-options">${list}</div>`,
+        actions: btn('mp-keep-chal', 'Mantener reto actual', 'secondary'),
+        wide: true
+    }));
+
+    document.querySelectorAll('.mp-option-chal').forEach(b => {
+        b.onclick = () => onPick(options[Number(b.dataset.idx)]);
+    });
+    on('mp-keep-chal', onKeep);
+}
+
+export function renderOwnBuildingPanel(tile, player, onUpgrade, onDone) {
+    const b = tile.building;
+    const def = BUILDINGS[b.type];
+    const buttons = upgradeButtons(null, b.level, player.coins);
+
+    setCenterHtml(card({
+        tone: 'good',
+        icon: def.icon,
+        kicker: 'Tu propiedad',
+        title: `${def.name} · ${esc(tile.name)}`,
+        text: `Escudo <strong>${ROMAN_LEVELS[b.level]}</strong> · Reto: <em>${esc(b.challenge.text)}</em>`,
+        body: buttons ? `<div class="mp-btn-grid">${buttons}</div>` : '<p class="mp-muted">Ya está al nivel máximo (V).</p>',
+        actions: btn('mp-own-done', 'Terminar turno', 'secondary')
+    }));
+
+    document.querySelectorAll('#mp-center-body button[data-target]').forEach(bt => {
+        if (!bt.disabled) bt.onclick = () => onUpgrade(Number(bt.dataset.target));
+    });
+    on('mp-own-done', onDone);
+}
+
+export function renderRivalBuildingPanel(tile, player, onBribe, onDoChallenge) {
+    const b = tile.building;
+    const def = BUILDINGS[b.type];
+    const cost = bribeCost(b);
+    const canBribe = player.coins >= cost;
+
+    setCenterHtml(card({
+        tone: 'bad',
+        icon: def.icon,
+        kicker: `Territorio de ${esc(b.owner)}`,
+        title: `${def.name} · ${esc(tile.name)}`,
+        text: `Escudo <strong>${ROMAN_LEVELS[b.level]}</strong> · Reto: <em>${esc(b.challenge.text)}</em><br>¿Cumples el reto o sobornas al dueño?`,
+        actions:
+            btn('mp-btn-bribe', `Sobornar · ${coins(cost)}`, 'gold', { icon: 'fa-hand-holding-dollar', disabled: !canBribe }) +
+            btn('mp-btn-challenge', 'Cumplir reto', 'danger', { icon: 'fa-bolt' }),
+        body: '<p class="mp-fine">Cumplir: +1 moneda para ti y para el dueño, y el edificio pierde un nivel.</p>'
+    }));
+
+    on('mp-btn-bribe', onBribe);
+    on('mp-btn-challenge', onDoChallenge);
+}
+
+export function renderLotteryPromptPanel(tile, player, onJoin, onSkip) {
+    const owner = tile.building.owner;
+    const canPay = player.coins >= LOTTERY_COST;
+    setCenterHtml(card({
+        tone: 'gold',
+        icon: 'fa-crown',
+        kicker: 'Casilla dorada · La Lotería',
+        title: '¿Te la juegas por la Carta Dorada?',
+        text: `Has caído en la lotería sobre el local de <strong>${esc(owner)}</strong>. Por ${coins(LOTTERY_COST)} juegas un Piedra, Papel o Tijera contra el dueño.`,
+        actions:
+            btn('mp-lot-join', `Participar · ${coins(LOTTERY_COST)}`, 'gold', { icon: 'fa-hand-scissors', disabled: !canPay }) +
+            btn('mp-lot-skip', 'Pasar', 'secondary')
+    }));
+    on('mp-lot-join', onJoin);
+    on('mp-lot-skip', onSkip);
+}
+
+export function renderLotteryRpsPanel(challenger, owner, onPickWinner) {
+    setCenterHtml(card({
+        tone: 'gold',
+        icon: 'fa-hand-scissors',
+        kicker: 'La Lotería',
+        title: 'Piedra, papel o tijera',
+        text: `Jugad en persona <strong>${esc(challenger.name)}</strong> contra <strong>${esc(owner)}</strong> y marcad quién gana la Carta Dorada.`,
+        actions:
+            btn('mp-rps-p1', `Gana ${esc(challenger.name)}`, 'primary', { icon: 'fa-trophy' }) +
+            btn('mp-rps-p2', `Gana ${esc(owner)}`, 'gold', { icon: 'fa-trophy' })
+    }));
+    on('mp-rps-p1', () => onPickWinner(challenger.name));
+    on('mp-rps-p2', () => onPickWinner(owner));
+}
+
+export function renderMessagePanel({ title, icon, desc, tone = 'info', buttonText = 'Continuar', onContinue }) {
+    setCenterHtml(card({
+        tone,
+        icon,
+        title: esc(title),
+        text: `<span class="mp-msg">${esc(desc)}</span>`,
+        actions: btn('mp-msg-ok', buttonText, 'primary', { icon: 'fa-arrow-right' })
+    }));
+    on('mp-msg-ok', onContinue);
+}
+
+// ================= TABLERO =================
+
+/** Coordenadas (fila, columna) en la rejilla 7x7 para el tablero 2D de reserva. */
+function tileGridPos(index) {
+    if (index <= 6) return { row: 1, col: index + 1 };
+    if (index <= 12) return { row: index - 5, col: 7 };
+    if (index <= 18) return { row: 7, col: 7 - (index - 12) };
+    return { row: 7 - (index - 18), col: 1 };
 }
 
 export function renderBoard(state, animPlayerName = null) {
@@ -53,421 +464,39 @@ export function renderBoard(state, animPlayerName = null) {
 
     const board = document.getElementById('monopoly-board');
     if (!board) return;
-
     board.querySelectorAll('.mp-tile').forEach(el => el.remove());
 
     state.tiles.forEach(tile => {
         const el = document.createElement('div');
         const { row, col } = tileGridPos(tile.index);
         el.className = `mp-tile mp-type-${tile.type}`;
-        if (['start', 'shop', 'jail', 'quake'].includes(tile.type)) el.classList.add('mp-corner');
         if (state.goldenTile === tile.index) el.classList.add('mp-tile-golden');
-        el.id = `mp-tile-${tile.index}`;
         el.style.gridRow = String(row);
         el.style.gridColumn = String(col);
 
-        const isGolden = state.goldenTile === tile.index;
-        const goldenBanner = isGolden
-            ? `<span class="mp-lottery-badge"><i class="fa-solid fa-crown"></i> LOTERÍA</span>`
-            : '';
-
         if (tile.type === 'solar' && tile.building) {
             const owner = state.players.find(p => p.name === tile.building.owner);
-            const ownerColor = owner ? owner.color : '#888';
-            el.classList.add('mp-has-building');
-            el.innerHTML = `
-                <span class="mp-tile-num">${tile.index}</span>
-                ${goldenBanner}
-                ${renderBuildingHtml(tile.building, ownerColor)}
-            `;
-        } else if (tile.type === 'solar') {
-            el.innerHTML = `
-                <span class="mp-tile-num">${tile.index}</span>
-                <i class="fa-solid ${tile.icon} mp-solar-icon"></i>
-                <span class="mp-tile-name">${tile.name}</span>
-                <span class="mp-solar-free">SOLAR LIBRE</span>
-            `;
+            el.innerHTML = `<span class="mp-tile-num">${tile.index}</span>` +
+                renderBuildingHtml(tile.building, tonePlayerColor(owner ? owner.color : '#888'));
         } else {
-            el.innerHTML = `
-                <span class="mp-tile-num">${tile.index}</span>
-                <i class="fa-solid ${tile.icon} mp-special-icon"></i>
-                <span class="mp-tile-name">${tile.short}</span>
-                ${tile.sub ? `<span class="mp-tile-sub">${tile.sub}</span>` : ''}
-            `;
+            el.innerHTML = `<span class="mp-tile-num">${tile.index}</span>` +
+                `<i class="fa-solid ${tile.icon}"></i><span class="mp-tile-name">${esc(tile.type === 'solar' ? tile.name : tile.short)}</span>`;
         }
 
         const here = state.players.filter(p => p.pos === tile.index);
         if (here.length) {
-            const tokensWrap = document.createElement('div');
-            tokensWrap.className = 'mp-tokens-wrap';
+            const wrap = document.createElement('div');
+            wrap.className = 'mp-tokens-wrap';
             here.forEach(p => {
                 const tok = document.createElement('span');
                 tok.className = 'mp-token';
                 if (p.name === animPlayerName) tok.classList.add('mp-token-hop');
-                if (p.jailed) tok.classList.add('mp-token-jailed');
-                tok.style.backgroundColor = p.color;
+                tok.style.backgroundColor = tonePlayerColor(p.color);
                 tok.title = p.name;
-                tok.textContent = p.name.charAt(0);
-                tokensWrap.appendChild(tok);
+                wrap.appendChild(tok);
             });
-            el.appendChild(tokensWrap);
+            el.appendChild(wrap);
         }
-
         board.appendChild(el);
     });
-}
-
-export function updateCenterHeader(state) {
-    const cp = state.players[state.currentPlayerIdx];
-    const turnEl = document.getElementById('mp-turn-label');
-    const potEl = document.getElementById('mp-pot-value');
-    const lotEl = document.getElementById('mp-lottery-timer');
-
-    if (turnEl && cp) {
-        turnEl.innerHTML = `Turno de: <span class="mp-player-pill" style="background:${cp.color}">${cp.name}</span>` +
-            ` <span class="mp-turn-coins"><i class="fa-solid fa-coins"></i> ${cp.coins}/${MAX_COINS}</span>`;
-    }
-    if (potEl) potEl.textContent = String(state.pot);
-
-    if (lotEl) {
-        if (state.goldenTile !== null) {
-            const gt = state.tiles[state.goldenTile];
-            lotEl.innerHTML = `<i class="fa-solid fa-crown"></i> ¡LOTERÍA en #${state.goldenTile} (${gt.name})!`;
-            lotEl.classList.add('active');
-        } else {
-            const rem = Math.max(0, Math.ceil((state.nextLotteryAt - Date.now()) / 1000));
-            const m = Math.floor(rem / 60);
-            const s = rem % 60;
-            lotEl.innerHTML = `<i class="fa-solid fa-clock"></i> Lotería: ${m}:${String(s).padStart(2, '0')}`;
-            lotEl.classList.remove('active');
-        }
-    }
-}
-
-export function setCenterHtml(html) {
-    const body = document.getElementById('mp-center-body');
-    if (body) body.innerHTML = html;
-}
-
-export function renderRollPanel(player, onRoll) {
-    setCenterHtml(`
-        <div class="mp-action-card">
-            <p class="mp-action-kicker">Tira el dado para avanzar</p>
-            <div class="mp-dice-box" id="mp-dice-box" title="Haz clic para tirar">
-                <i class="fa-solid fa-dice-five" id="mp-dice-icon"></i>
-            </div>
-            <button type="button" class="cartoon-btn mp-btn-primary" id="mp-btn-roll">
-                <i class="fa-solid fa-dice"></i> TIRAR DADO
-            </button>
-        </div>
-    `);
-    const btn = document.getElementById('mp-btn-roll');
-    const box = document.getElementById('mp-dice-box');
-    const trigger = () => {
-        btn.disabled = true;
-        box.style.pointerEvents = 'none';
-        onRoll();
-    };
-    btn.onclick = trigger;
-    box.onclick = trigger;
-}
-
-export function renderJailTurnPanel(player, onPayBail, onDrinkBail) {
-    const canPay = player.coins >= JAIL_BAIL;
-    setCenterHtml(`
-        <div class="mp-action-card mp-card-jail">
-            <div class="mp-action-icon"><i class="fa-solid fa-handcuffs"></i></div>
-            <h3>¡ESTÁS EN EL CALABOZO!</h3>
-            <p>${player.name}, para salir y poder tirar este turno elige:</p>
-            <div class="mp-btn-row">
-                <button type="button" class="cartoon-btn mp-btn-gold" id="mp-jail-pay" ${canPay ? '' : 'disabled'}>
-                    <i class="fa-solid fa-coins"></i> Pagar fianza (${JAIL_BAIL} monedas)
-                </button>
-                <button type="button" class="cartoon-btn mp-btn-danger" id="mp-jail-drink">
-                    <i class="fa-solid fa-beer-mug-empty"></i> Beber 1 chupito / 2 tragos
-                </button>
-            </div>
-        </div>
-    `);
-    const payBtn = document.getElementById('mp-jail-pay');
-    if (payBtn && canPay) payBtn.onclick = onPayBail;
-    document.getElementById('mp-jail-drink').onclick = onDrinkBail;
-}
-
-export function renderStartUpgradePanel(player, ownedUpgradables, gained, toPot, onUpgradeOne, onSkip) {
-    const rows = ownedUpgradables.map(t => {
-        const nextLv = t.building.level + 1;
-        const cost = nextLv <= 3 ? 1 : 2;
-        const can = player.coins >= cost;
-        const def = BUILDINGS[t.building.type];
-        return `
-            <div class="mp-upgrade-row">
-                <span><strong>#${t.index} ${t.name}</strong> (${def.short} · ${ROMAN_LEVELS[t.building.level]} → ${ROMAN_LEVELS[nextLv]})</span>
-                <button type="button" class="cartoon-btn mp-btn-sm mp-btn-gold" data-tile="${t.index}" ${can ? '' : 'disabled'}>
-                    +1 (${cost} <i class="fa-solid fa-coins"></i>)
-                </button>
-            </div>
-        `;
-    }).join('');
-
-    const potMsg = toPot > 0 ? ` (+${toPot} al Bote Central)` : '';
-    setCenterHtml(`
-        <div class="mp-action-card">
-            <div class="mp-action-icon gold"><i class="fa-solid fa-flag-checkered"></i></div>
-            <h3>DÍA DE COBRO (SALIDA)</h3>
-            <p>${player.name} cobra <strong>+${gained} monedas</strong>${potMsg}. ¿Quieres reparar/mejorar +1 nivel uno de tus edificios?</p>
-            <div class="mp-upgrade-list">${rows || '<p class="mp-muted">No tienes edificios mejorables.</p>'}</div>
-            <button type="button" class="cartoon-btn mp-btn-neutral" id="mp-start-skip">Continuar</button>
-        </div>
-    `);
-
-    document.querySelectorAll('.mp-upgrade-row button[data-tile]').forEach(btn => {
-        btn.onclick = () => onUpgradeOne(Number(btn.dataset.tile));
-    });
-    document.getElementById('mp-start-skip').onclick = onSkip;
-}
-
-export function renderShopPanel(player, ownedUpgradables, onSelectUpgrade, onDone) {
-    const cards = ownedUpgradables.map(t => {
-        const b = t.building;
-        const def = BUILDINGS[b.type];
-        const lv = b.level;
-        const buttons = [];
-        for (let target = lv + 1; target <= 5; target++) {
-            const cost = upgradeCost(lv, target);
-            const ok = player.coins >= cost;
-            const kind = target <= 3 ? 'Reparar' : 'Reforzar';
-            buttons.push(`
-                <button type="button" class="cartoon-btn mp-btn-sm ${target >= 4 ? 'mp-btn-gold' : 'mp-btn-primary'}"
-                    data-tile="${t.index}" data-target="${target}" ${ok ? '' : 'disabled'}>
-                    ${kind} a ${ROMAN_LEVELS[target]} (${cost}<i class="fa-solid fa-coins"></i>)
-                </button>
-            `);
-        }
-        return `
-            <div class="mp-shop-item">
-                <div class="mp-shop-head">
-                    <strong>#${t.index} ${t.name}</strong> · ${def.name} (Escudo ${ROMAN_LEVELS[lv]})
-                </div>
-                <div class="mp-shop-btns">${buttons.join('')}</div>
-            </div>
-        `;
-    }).join('');
-
-    setCenterHtml(`
-        <div class="mp-action-card">
-            <div class="mp-action-icon"><i class="fa-solid fa-wrench"></i></div>
-            <h3>TIENDA DE REPARACIÓN I</h3>
-            <p>Tienes <strong>${player.coins} monedas</strong>. Repara (1/nv hasta III) o refuerza (2/nv a IV y V).</p>
-            <div class="mp-upgrade-list">${cards || '<p class="mp-muted">No tienes edificios que puedan subir de nivel.</p>'}</div>
-            <button type="button" class="cartoon-btn mp-btn-neutral" id="mp-shop-done">Salir de la tienda</button>
-        </div>
-    `);
-
-    document.querySelectorAll('.mp-shop-btns button[data-tile]').forEach(btn => {
-        btn.onclick = () => onSelectUpgrade(Number(btn.dataset.tile), Number(btn.dataset.target));
-    });
-    document.getElementById('mp-shop-done').onclick = onDone;
-}
-
-export function renderChooseBuildingPanel(tile, player, onPickBuilding, onSkip) {
-    const cards = Object.values(BUILDINGS).map(def => {
-        const canAfford = player.coins >= def.baseCost;
-        return `
-            <button type="button" class="mp-build-opt cartoon-box mp-cat-${def.category}" data-btype="${def.id}" ${canAfford ? '' : 'disabled'}>
-                <div class="mp-build-preview">${renderBuildingPreview(def.id)}</div>
-                <span class="mp-build-name">${def.name}</span>
-                <span class="mp-build-cat">Cat: ${def.catLabel}</span>
-                <span class="mp-build-cost">${def.baseCost} <i class="fa-solid fa-coins"></i> base</span>
-            </button>
-        `;
-    }).join('');
-
-    setCenterHtml(`
-        <div class="mp-action-card">
-            <h3>SOLAR LIBRE · #${tile.index} ${tile.name}</h3>
-            <p>Elige qué construir (nace con Escudo <strong>III</strong>). Tienes <strong>${player.coins} monedas</strong>.</p>
-            <div class="mp-build-grid">${cards}</div>
-            <button type="button" class="cartoon-btn mp-btn-neutral" id="mp-build-skip">No construir (Pasar)</button>
-        </div>
-    `);
-
-    document.querySelectorAll('.mp-build-opt').forEach(btn => {
-        btn.onclick = () => onPickBuilding(btn.dataset.btype);
-    });
-    document.getElementById('mp-build-skip').onclick = onSkip;
-}
-
-export function renderChooseChallengePanel(tile, player, buildingType, options, onPickChallenge, onBack, onSkip) {
-    const def = BUILDINGS[buildingType];
-    const cards = options.map((opt, idx) => {
-        const total = def.baseCost + opt.extraCost;
-        const ok = player.coins >= total;
-        return `
-            <button type="button" class="mp-chal-opt cartoon-box" data-idx="${idx}" ${ok ? '' : 'disabled'}>
-                <div class="mp-chal-top">
-                    <span class="mp-diff-badge ${opt.badgeClass}">${opt.diffLabel} (+${opt.extraCost})</span>
-                    <span class="mp-chal-total">Total: ${total} <i class="fa-solid fa-coins"></i></span>
-                </div>
-                <div class="mp-chal-title"><i class="fa-solid ${opt.challenge.icon}"></i> ${opt.challenge.text}</div>
-                <div class="mp-chal-desc">${opt.challenge.description}</div>
-            </button>
-        `;
-    }).join('');
-
-    setCenterHtml(`
-        <div class="mp-action-card">
-            <h3>ELIGE EL RETO · ${def.name}</h3>
-            <p>Coste total = Edificio (${def.baseCost}) + Dificultad. Tienes <strong>${player.coins} monedas</strong>.</p>
-            <div class="mp-chal-list">${cards}</div>
-            <div class="mp-btn-row">
-                <button type="button" class="cartoon-btn mp-btn-neutral" id="mp-chal-back">Elegir otro edificio</button>
-                <button type="button" class="cartoon-btn mp-btn-neutral" id="mp-chal-skip">No construir</button>
-            </div>
-        </div>
-    `);
-
-    document.querySelectorAll('.mp-chal-opt').forEach(btn => {
-        btn.onclick = () => onPickChallenge(options[Number(btn.dataset.idx)]);
-    });
-    document.getElementById('mp-chal-back').onclick = onBack;
-    document.getElementById('mp-chal-skip').onclick = onSkip;
-}
-
-export function renderSwapChallengePanel(tile, options, onPick, onKeep) {
-    const cards = options.map((opt, idx) => `
-        <button type="button" class="mp-chal-opt cartoon-box" data-idx="${idx}">
-            <div class="mp-chal-top">
-                <span class="mp-diff-badge ${opt.badgeClass}">${opt.diffLabel}</span>
-                <span class="mp-chal-total">Gratis por refuerzo</span>
-            </div>
-            <div class="mp-chal-title"><i class="fa-solid ${opt.challenge.icon}"></i> ${opt.challenge.text}</div>
-            <div class="mp-chal-desc">${opt.challenge.description}</div>
-        </button>
-    `).join('');
-
-    setCenterHtml(`
-        <div class="mp-action-card">
-            <h3>¡REFUERZO COMPLETADO!</h3>
-            <p>Has subido <strong>${tile.name}</strong> a nivel ${ROMAN_LEVELS[tile.building.level]}. ¿Quieres cambiar su carta de reto?</p>
-            <div class="mp-chal-list">${cards}</div>
-            <button type="button" class="cartoon-btn mp-btn-neutral" id="mp-keep-chal">Mantener reto actual</button>
-        </div>
-    `);
-
-    document.querySelectorAll('.mp-chal-opt').forEach(btn => {
-        btn.onclick = () => onPick(options[Number(btn.dataset.idx)]);
-    });
-    document.getElementById('mp-keep-chal').onclick = onKeep;
-}
-
-export function renderOwnBuildingPanel(tile, player, onUpgrade, onDone) {
-    const b = tile.building;
-    const def = BUILDINGS[b.type];
-    const buttons = [];
-    for (let target = b.level + 1; target <= 5; target++) {
-        const cost = upgradeCost(b.level, target);
-        const ok = player.coins >= cost;
-        const kind = target <= 3 ? 'Reparar' : 'Reforzar';
-        buttons.push(`
-            <button type="button" class="cartoon-btn mp-btn-sm ${target >= 4 ? 'mp-btn-gold' : 'mp-btn-primary'}"
-                data-target="${target}" ${ok ? '' : 'disabled'}>
-                ${kind} a ${ROMAN_LEVELS[target]} (${cost}<i class="fa-solid fa-coins"></i>)
-            </button>
-        `);
-    }
-
-    setCenterHtml(`
-        <div class="mp-action-card">
-            <h3>TU PROPIEDAD · ${tile.name}</h3>
-            <p><strong>${def.name}</strong> · Escudo <strong>${ROMAN_LEVELS[b.level]}</strong> · Reto: <em>${b.challenge.text}</em></p>
-            <div class="mp-btn-row">${buttons.join('') || '<span class="mp-muted">¡Ya está al nivel máximo V!</span>'}</div>
-            <button type="button" class="cartoon-btn mp-btn-neutral" id="mp-own-done">Terminar turno</button>
-        </div>
-    `);
-
-    document.querySelectorAll('.mp-btn-row button[data-target]').forEach(btn => {
-        btn.onclick = () => onUpgrade(Number(btn.dataset.target));
-    });
-    document.getElementById('mp-own-done').onclick = onDone;
-}
-
-export function renderRivalBuildingPanel(tile, player, onBribe, onDoChallenge) {
-    const b = tile.building;
-    const def = BUILDINGS[b.type];
-    const cost = bribeCost(b);
-    const canBribe = player.coins >= cost;
-
-    setCenterHtml(`
-        <div class="mp-action-card mp-card-rival">
-            <h3>TERRITORIO DE ${b.owner}</h3>
-            <p>Caíste en <strong>${def.name}</strong> (#${tile.index} ${tile.name}) · Escudo <strong>${ROMAN_LEVELS[b.level]}</strong></p>
-            <p class="mp-bribe-note">¿Cumples el reto o sobornas al dueño?</p>
-            <div class="mp-btn-row">
-                <button type="button" class="cartoon-btn mp-btn-gold" id="mp-btn-bribe" ${canBribe ? '' : 'disabled'}>
-                    <i class="fa-solid fa-hand-holding-dollar"></i> Sobornar (${cost} monedas)
-                </button>
-                <button type="button" class="cartoon-btn mp-btn-danger" id="mp-btn-challenge">
-                    <i class="fa-solid fa-bolt"></i> Cumplir Reto (+1 moneda / -1 escudo)
-                </button>
-            </div>
-        </div>
-    `);
-
-    const bribeBtn = document.getElementById('mp-btn-bribe');
-    if (bribeBtn && canBribe) bribeBtn.onclick = onBribe;
-    document.getElementById('mp-btn-challenge').onclick = onDoChallenge;
-}
-
-export function renderLotteryPromptPanel(tile, player, onJoin, onSkip) {
-    const owner = tile.building.owner;
-    const canPay = player.coins >= LOTTERY_COST;
-    setCenterHtml(`
-        <div class="mp-action-card mp-card-lottery">
-            <div class="mp-action-icon gold"><i class="fa-solid fa-crown"></i></div>
-            <h3>¡CASILLA DORADA · LA LOTERÍA!</h3>
-            <p>¡Has caído en la lotería sobre el edificio de <strong>${owner}</strong>! ¿Participas por <strong>${LOTTERY_COST} moneda</strong> en un Piedra, Papel o Tijera por la <strong>CARTA DORADA</strong>?</p>
-            <div class="mp-btn-row">
-                <button type="button" class="cartoon-btn mp-btn-gold" id="mp-lot-join" ${canPay ? '' : 'disabled'}>
-                    <i class="fa-solid fa-hand-scissors"></i> Participar (${LOTTERY_COST} moneda)
-                </button>
-                <button type="button" class="cartoon-btn mp-btn-neutral" id="mp-lot-skip">Pasar de la lotería</button>
-            </div>
-        </div>
-    `);
-    const joinBtn = document.getElementById('mp-lot-join');
-    if (joinBtn && canPay) joinBtn.onclick = onJoin;
-    document.getElementById('mp-lot-skip').onclick = onSkip;
-}
-
-export function renderLotteryRpsPanel(challenger, owner, onPickWinner) {
-    setCenterHtml(`
-        <div class="mp-action-card mp-card-lottery">
-            <div class="mp-action-icon gold"><i class="fa-solid fa-hand-scissors"></i></div>
-            <h3>¡PIEDRA, PAPEL O TIJERA!</h3>
-            <p>Jugad en persona <strong>${challenger.name}</strong> vs <strong>${owner}</strong>.<br>Marcad quién ha ganado para darle la <strong>CARTA DORADA</strong>:</p>
-            <div class="mp-btn-row">
-                <button type="button" class="cartoon-btn mp-btn-primary" id="mp-rps-p1">
-                    <i class="fa-solid fa-trophy"></i> Ganó ${challenger.name}
-                </button>
-                <button type="button" class="cartoon-btn mp-btn-gold" id="mp-rps-p2">
-                    <i class="fa-solid fa-trophy"></i> Ganó ${owner}
-                </button>
-            </div>
-        </div>
-    `);
-    document.getElementById('mp-rps-p1').onclick = () => onPickWinner(challenger.name);
-    document.getElementById('mp-rps-p2').onclick = () => onPickWinner(owner);
-}
-
-export function renderMessagePanel({ title, icon, desc, tone = 'info', buttonText = 'Continuar', onContinue }) {
-    setCenterHtml(`
-        <div class="mp-action-card mp-tone-${tone}">
-            <div class="mp-action-icon"><i class="fa-solid ${icon}"></i></div>
-            <h3>${title}</h3>
-            <p class="mp-msg-desc">${desc}</p>
-            <button type="button" class="cartoon-btn mp-btn-primary" id="mp-msg-ok">${buttonText}</button>
-        </div>
-    `);
-    document.getElementById('mp-msg-ok').onclick = onContinue;
 }

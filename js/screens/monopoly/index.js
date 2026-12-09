@@ -25,11 +25,10 @@ import {
 import { probeBuildingAssets } from './buildings.js';
 import {
     disposeBoard3D,
-    hideDie3D,
     initBoard3D,
     resetCamera3D,
     resizeBoard3D,
-    triggerDie3DAnimation,
+    rollDie3D,
     triggerEarthquake3D
 } from './board-3d.js';
 import { runEarthquake, runPoliceRaid, runUrbanEvent } from './events.js';
@@ -45,9 +44,12 @@ import {
     renderOwnBuildingPanel,
     renderRivalBuildingPanel,
     renderRollPanel,
+    renderRollResult,
     renderShopPanel,
     renderStartUpgradePanel,
+    setCenterHtml,
     renderSwapChallengePanel,
+    is3DMode,
     set3DMode,
     updateCenterHeader
 } from './board-ui.js';
@@ -109,15 +111,19 @@ export async function startMonopoly() {
         if (state && isActive()) renderMonopolyIndex(state);
     });
 
-    const vp = document.getElementById('monopoly-viewport');
+    // El tablero 2D de reserva vive dentro del mismo escenario que el 3D: solo se
+    // alterna el lienzo, la interfaz (marcador, barra, tarjeta) se queda igual
+    const canvas3d = document.getElementById('monopoly-3d-canvas');
     const fallbackBoard = document.getElementById('monopoly-board');
-    if (vp) vp.style.display = 'block';
+    if (canvas3d) canvas3d.style.display = '';
     if (fallbackBoard) fallbackBoard.style.display = 'none';
 
+    setCenterHtml('<div class="mp-prompt mp-ui"><span class="mp-prompt-hint">Preparando el tablero…</span></div>', 'prompt');
     const ok3d = await initBoard3D(state, isActive);
+    if (!isActive()) return;
     set3DMode(ok3d);
     if (!ok3d) {
-        if (vp) vp.style.display = 'none';
+        if (canvas3d) canvas3d.style.display = 'none';
         if (fallbackBoard) fallbackBoard.style.display = 'grid';
     }
 
@@ -154,6 +160,19 @@ function bindMonopolyEvents() {
     const btnCam = document.getElementById('btn-monopoly-reset-cam');
 
     if (btnCam) btnCam.addEventListener('click', resetCamera3D);
+
+    // Espacio / Intro para tirar el dado (sin tener que apuntar a la bola)
+    document.addEventListener('keydown', e => {
+        if (!isActive() || !state || state.phase !== 'roll') return;
+        if (e.key !== ' ' && e.key !== 'Enter') return;
+        if (document.getElementById('card-modal')?.style.display === 'flex') return;
+        if (rulesModal && rulesModal.style.display === 'flex') return;
+        const btn = document.getElementById('mp-btn-roll');
+        if (btn && !btn.disabled) {
+            e.preventDefault();
+            btn.click();
+        }
+    });
     window.addEventListener('resize', () => { if (isActive()) resizeBoard3D(); });
 
     if (btnOpen && rulesModal) {
@@ -218,36 +237,47 @@ function showRollStage() {
     renderRollPanel(cp, handleRollDice);
 }
 
-function handleRollDice() {
+async function handleRollDice() {
     if (!state || state.phase !== 'roll') return;
     state.phase = 'moving';
     playSound('dice', 0.8);
-    triggerDie3DAnimation();
 
+    const cp = currentPlayer(state);
+    const roll = 1 + Math.floor(Math.random() * 6);
+
+    if (is3DMode()) {
+        await rollDie3D(roll);
+    } else {
+        await animateFallbackDice(roll);
+    }
+    if (!isActive() || !state) return;
+
+    renderRollResult(cp, roll);
+    setTimeout(() => {
+        if (isActive()) movePlayerSteps(roll);
+    }, 250);
+}
+
+/** Dado de iconos para el tablero 2D de reserva (sin WebGL). */
+function animateFallbackDice(roll) {
     const diceBox = document.getElementById('mp-dice-box');
     const diceIcon = document.getElementById('mp-dice-icon');
     const faces = ['fa-dice-one', 'fa-dice-two', 'fa-dice-three', 'fa-dice-four', 'fa-dice-five', 'fa-dice-six'];
-
     if (diceBox) diceBox.classList.add('rolling');
 
-    let ticks = 0;
-    const rollAnim = setInterval(() => {
-        if (!isActive()) { clearInterval(rollAnim); return; }
-        ticks++;
-        if (diceIcon) {
-            diceIcon.className = `fa-solid ${faces[Math.floor(Math.random() * 6)]}`;
-        }
-        if (ticks >= 9) {
-            clearInterval(rollAnim);
-            const roll = 1 + Math.floor(Math.random() * 6);
-            if (diceBox) diceBox.classList.remove('rolling');
-            if (diceIcon) diceIcon.className = `fa-solid ${faces[roll - 1]}`;
-            setTimeout(() => {
-                hideDie3D();
-                if (isActive()) movePlayerSteps(roll);
-            }, 380);
-        }
-    }, 85);
+    return new Promise(resolve => {
+        let ticks = 0;
+        const rollAnim = setInterval(() => {
+            ticks++;
+            if (diceIcon) diceIcon.className = `fa-solid ${faces[Math.floor(Math.random() * 6)]}`;
+            if (ticks >= 9 || !isActive()) {
+                clearInterval(rollAnim);
+                if (diceBox) diceBox.classList.remove('rolling');
+                if (diceIcon) diceIcon.className = `fa-solid ${faces[roll - 1]}`;
+                setTimeout(resolve, 380);
+            }
+        }, 85);
+    });
 }
 
 function movePlayerSteps(steps) {
@@ -272,7 +302,7 @@ function movePlayerSteps(steps) {
             moveTimer = null;
             onArrived(passedStart);
         }
-    }, 260);
+    }, 360);
 }
 
 function onArrived(passedStart) {
@@ -635,6 +665,7 @@ function executeRivalChallenge(tile) {
 function triggerEarthquakeFx() {
     playSound('explosion', 0.9);
     triggerEarthquake3D();
+    if (is3DMode()) return; // en 3D el temblor y los escombros ya los pinta el tablero
     const board = document.getElementById('monopoly-board');
     if (board) {
         board.classList.remove('mp-quake-shake');
@@ -654,6 +685,7 @@ function triggerEarthquakeFx() {
 
 function triggerCollapseFx() {
     playSound('explosion', 0.8);
+    if (is3DMode()) return; // el derrumbe se anima en el propio edificio
     const layer = document.getElementById('monopoly-particles');
     if (layer) {
         burstParticles(layer, {
